@@ -64,7 +64,7 @@ const stackOptions = {
 const tabIcons: Record<keyof MainTabParams, IconName> = {
   Home: 'home',
   Categories: 'grid',
-  Create: 'edit-3',
+  Create: 'plus',
   Notifications: 'bell',
   Profile: 'user',
 };
@@ -94,8 +94,18 @@ function tabScreenOptions({
     tabBarStyle: styles.tabBar,
     tabBarLabelStyle: styles.tabLabel,
     tabBarIcon: ({ color, focused }) => (
-      <View style={[styles.tabIcon, focused && styles.tabIconActive]}>
-        <Icon name={tabIcons[route.name]} size={19} color={color} />
+      <View
+        style={[
+          styles.tabIcon,
+          focused && styles.tabIconActive,
+          route.name === 'Create' && styles.createIcon,
+        ]}
+      >
+        <Icon
+          name={tabIcons[route.name]}
+          size={route.name === 'Create' ? 22 : 19}
+          color={route.name === 'Create' ? colors.surface : color}
+        />
       </View>
     ),
   };
@@ -199,14 +209,19 @@ const styles = StyleSheet.create({
     gap: 17,
     paddingHorizontal: 24,
   },
-  tabBar: { borderTopColor: colors.line, backgroundColor: colors.surface },
-  tabLabel: { fontSize: 10, fontWeight: '700', paddingTop: 2 },
+  tabBar: {
+    borderTopColor: colors.line,
+    backgroundColor: colors.surface,
+    boxShadow: '0px -5px 24px rgba(39, 25, 60, 0.06)',
+  },
+  tabLabel: { fontSize: 10, fontWeight: '700', paddingTop: 3 },
   tabIcon: {
-    width: 38,
-    height: 28,
-    borderRadius: 12,
+    width: 42,
+    height: 29,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
   },
   tabIconActive: { backgroundColor: colors.lavender },
+  createIcon: { width: 43, height: 30, backgroundColor: colors.accent },
 });

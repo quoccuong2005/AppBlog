@@ -10,3 +10,9 @@ jest.mock('react-native-keychain', () => ({
 jest.mock('react-native-safe-area-context', () => {
   return require('react-native-safe-area-context/jest/mock').default;
 });
+
+jest.mock('react-native-video', () => ({
+  __esModule: true,
+  default: 'Video',
+  ViewType: { TEXTURE: 'textureView' },
+}));

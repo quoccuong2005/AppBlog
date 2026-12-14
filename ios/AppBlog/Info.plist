@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Dev.Log</string>
+	<string>Blog</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>Feather.ttf</string>

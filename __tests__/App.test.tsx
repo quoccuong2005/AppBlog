@@ -6,6 +6,7 @@ import React from 'react';
 import { Text } from 'react-native';
 import * as Keychain from 'react-native-keychain';
 import ReactTestRenderer from 'react-test-renderer';
+import Video from 'react-native-video';
 import App from '../App';
 import { apiClient, endSession } from '../src/api/client';
 import { MenuRow } from '../src/components/MenuRow';
@@ -14,12 +15,17 @@ const textOf = (app: ReactTestRenderer.ReactTestInstance) =>
   app.findAllByType(Text).map(node => node.props.children);
 let mounted: ReactTestRenderer.ReactTestRenderer | undefined;
 
-async function renderApp() {
+async function renderApp(showIntro = false) {
   let app!: ReactTestRenderer.ReactTestRenderer;
   await ReactTestRenderer.act(async () => {
     app = ReactTestRenderer.create(<App />);
     mounted = app;
   });
+  if (!showIntro) {
+    await ReactTestRenderer.act(async () =>
+      app.root.findByType(Video).props.onEnd(),
+    );
+  }
   return app;
 }
 
@@ -44,6 +50,19 @@ test('shows the login form without a saved session', async () => {
   expect(visibleText).toContain('Tạo tài khoản');
   expect(visibleText).not.toContain('Bảng quản trị');
 });
+
+test.each(['onEnd', 'onError'] as const)(
+  'opens the app after the startup video fires %s',
+  async event => {
+    const app = await renderApp(true);
+    expect(textOf(app.root)).toContain('Bỏ qua');
+    expect(textOf(app.root)).not.toContain('Đăng nhập');
+    await ReactTestRenderer.act(async () =>
+      app.root.findByType(Video).props[event](),
+    );
+    expect(textOf(app.root)).toContain('Đăng nhập');
+  },
+);
 
 test.each(['user', 'admin'] as const)(
   'opens the profile with navigation appropriate for the %s role',

@@ -1,5 +1,12 @@
 import React, { useState } from 'react';
-import { Alert, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import {
+  Alert,
+  Image,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type {
   NativeStackNavigationProp,
@@ -16,7 +23,6 @@ import {
   Field,
   Notice,
   Screen,
-  shared,
 } from '../../components/ui';
 import { useSubmission } from '../../hooks/useSubmission';
 import type { RootStackParams } from '../../navigation/types';
@@ -33,7 +39,7 @@ export function UserProfileScreen() {
   }
 
   function confirmSignOut() {
-    Alert.alert('Đăng xuất khỏi Dev.Log?', undefined, [
+    Alert.alert('Đăng xuất khỏi Blog?', undefined, [
       { text: 'Hủy', style: 'cancel' },
       {
         text: 'Đăng xuất',
@@ -63,11 +69,23 @@ export function UserProfileScreen() {
           Cá nhân
         </Text>
         {refresh.error && <Notice message={refresh.error} />}
-        <View style={[shared.card, styles.identity]}>
-          <Avatar name={user.name} uri={user.avatar} size={70} />
+        <View style={styles.identity}>
+          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+            <Image
+              accessible={false}
+              source={require('../../assets/devlog-cover.jpg')}
+              style={styles.identityImage}
+            />
+            <View style={[StyleSheet.absoluteFill, styles.identityTint]} />
+          </View>
+          <View style={styles.avatarRing}>
+            <Avatar name={user.name} uri={user.avatar} size={64} />
+          </View>
           <View style={styles.identityText}>
-            <Text style={type.heading}>{user.name}</Text>
-            <Text style={type.muted}>{user.email}</Text>
+            <Text style={[type.heading, styles.identityName]}>{user.name}</Text>
+            <Text style={[type.muted, styles.identityDetail]}>
+              {user.email}
+            </Text>
           </View>
           <View style={styles.badge}>
             <Text style={styles.badgeText}>
@@ -75,7 +93,7 @@ export function UserProfileScreen() {
             </Text>
           </View>
           {!!user.bio && (
-            <Text style={[type.body, styles.bio]}>{user.bio}</Text>
+            <Text style={[type.body, styles.identityDetail]}>{user.bio}</Text>
           )}
         </View>
         {user.role === 'admin' && (
@@ -88,7 +106,9 @@ export function UserProfileScreen() {
           />
         )}
         <View style={styles.group}>
-          <Text style={type.title}>Tài khoản</Text>
+          <Text accessibilityRole="header" style={type.heading}>
+            Tài khoản
+          </Text>
           <MenuRow
             title="Sửa hồ sơ"
             detail="Tên, ảnh đại diện, giới thiệu"
@@ -252,21 +272,39 @@ export function ChangePasswordScreen({
 }
 
 const styles = StyleSheet.create({
-  identity: { alignItems: 'center', gap: 11, paddingVertical: 22 },
-  identityText: { alignItems: 'center', gap: 3 },
+  identity: {
+    gap: 12,
+    minHeight: 210,
+    padding: 22,
+    borderRadius: 28,
+    backgroundColor: colors.hero,
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  identityImage: { width: '100%', height: '100%', resizeMode: 'cover' },
+  identityTint: { backgroundColor: 'rgba(27, 15, 47, 0.61)' },
+  identityText: { gap: 3, alignSelf: 'stretch' },
+  identityName: { color: colors.surface, fontSize: 28, lineHeight: 35 },
+  identityDetail: { color: colors.lilac },
+  avatarRing: {
+    borderWidth: 2,
+    padding: 3,
+    borderRadius: 38,
+    borderColor: colors.lilac,
+  },
   badge: {
     paddingHorizontal: 11,
     paddingVertical: 4,
     borderRadius: 20,
-    backgroundColor: colors.lavender,
+    backgroundColor: 'rgba(244, 234, 255, 0.17)',
   },
   badgeText: {
     fontSize: 12,
     lineHeight: 17,
-    color: colors.accentDark,
+    color: colors.lilac,
     fontWeight: '700',
   },
-  bio: { textAlign: 'center' },
-  group: { gap: 9 },
+  group: { gap: 11 },
   preview: { alignItems: 'center', paddingVertical: 5 },
 });
