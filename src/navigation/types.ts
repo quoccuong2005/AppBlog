@@ -1,0 +1,30 @@
+import type { NavigatorScreenParams } from '@react-navigation/native';
+
+export type AuthStackParams = {
+  Login: { email?: string; message?: string } | undefined;
+  Register: undefined;
+  VerifyOTP: { email: string };
+  ForgotPassword: undefined;
+  ResetPassword: undefined;
+};
+
+export type MainTabParams = {
+  Home: undefined;
+  Categories: undefined;
+  Create: undefined;
+  Notifications: undefined;
+  Profile: undefined;
+};
+
+export type AdminStackParams = {
+  AdminDashboard: undefined;
+  AdminUsers: undefined;
+};
+
+export type RootStackParams = {
+  Auth: NavigatorScreenParams<AuthStackParams> | undefined;
+  Main: NavigatorScreenParams<MainTabParams> | undefined;
+  EditProfile: undefined;
+  ChangePassword: undefined;
+  Admin: NavigatorScreenParams<AdminStackParams> | undefined;
+};

@@ -1,0 +1,87 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { errorMessage } from '../api/client';
+import type { EntityId, Page } from '../api/models';
+
+const LIMIT = 20;
+type Load<T> = (
+  page: number,
+  limit: number,
+  query: string,
+  signal: AbortSignal,
+) => Promise<Page<T>>;
+type Mode = 'loading' | 'refreshing' | 'more' | 'ready';
+
+export function usePagedList<T extends { id: EntityId }>(
+  load: Load<T>,
+  query = '',
+) {
+  const [items, setItems] = useState<T[]>([]);
+  const [mode, setMode] = useState<Mode>('loading');
+  const [error, setError] = useState('');
+  const request = useRef<AbortController | null>(null);
+  const cursor = useRef({ page: 0, hasNext: false });
+
+  const fetchPage = useCallback(
+    async (nextMode: Exclude<Mode, 'ready'>) => {
+      if (nextMode === 'more' && (request.current || !cursor.current.hasNext)) {
+        return;
+      }
+      request.current?.abort();
+      const controller = new AbortController();
+      request.current = controller;
+      const page = nextMode === 'more' ? cursor.current.page + 1 : 1;
+      setMode(nextMode);
+      setError('');
+      try {
+        const result = await load(page, LIMIT, query, controller.signal);
+        if (controller.signal.aborted) {
+          return;
+        }
+        cursor.current = { page, hasNext: result.hasNext };
+        setItems(previous => {
+          if (page === 1) {
+            return result.items;
+          }
+          const known = new Set(previous.map(item => String(item.id)));
+          return [
+            ...previous,
+            ...result.items.filter(item => !known.has(String(item.id))),
+          ];
+        });
+      } catch (failure) {
+        if (!controller.signal.aborted) {
+          setError(errorMessage(failure));
+        }
+      } finally {
+        if (request.current === controller) {
+          request.current = null;
+          setMode('ready');
+        }
+      }
+    },
+    [load, query],
+  );
+
+  useEffect(() => {
+    cursor.current = { page: 0, hasNext: false };
+    setItems([]);
+    fetchPage('loading');
+    return () => {
+      request.current?.abort();
+      request.current = null;
+    };
+  }, [fetchPage]);
+
+  return {
+    items,
+    setItems,
+    mode,
+    error,
+    reload: () => fetchPage('refreshing'),
+    loadMore: () => {
+      if (!error) {
+        fetchPage('more');
+      }
+    },
+  };
+}
