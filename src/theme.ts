@@ -1,17 +1,19 @@
 import { Platform, StyleSheet } from 'react-native';
 
 export const colors = {
-  background: '#F8F7FB',
+  background: '#FAF8F5',
   surface: '#FFFFFF',
-  ink: '#20192D',
-  muted: '#645C72',
-  soft: '#756D83',
-  line: '#E8E3EF',
-  accent: '#643DCF',
-  accentDark: '#4E2BB0',
-  lavender: '#EEE8FB',
-  hero: '#190E27',
-  lilac: '#D9C7FA',
+  ink: '#21182E',
+  muted: '#64596F',
+  soft: '#766B82',
+  line: '#EAE4ED',
+  accent: '#603CD2',
+  accentDark: '#4A29AA',
+  lavender: '#EFE8FF',
+  violetWash: '#F5F0FF',
+  roseWash: '#FAEEF2',
+  hero: '#1D1337',
+  lilac: '#E2D4FE',
   danger: '#AD2446',
   dangerBg: '#FCECF0',
   success: '#236748',
@@ -22,10 +24,11 @@ export const colors = {
 
 export const type = StyleSheet.create({
   display: {
-    fontSize: 34,
-    lineHeight: 42,
-    letterSpacing: -1.1,
-    fontWeight: '800',
+    fontFamily: Platform.select({ android: 'serif', ios: 'Georgia' }),
+    fontSize: 42,
+    lineHeight: 51,
+    letterSpacing: -1.25,
+    fontWeight: '700',
     color: colors.ink,
   },
   heading: {

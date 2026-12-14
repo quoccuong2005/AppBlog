@@ -81,7 +81,7 @@ export function LoginScreen({ navigation, route }: Props<'Login'>) {
   }
 
   return (
-    <AuthFrame cover title="Đăng nhập" detail="Dùng tài khoản Dev.Log của bạn.">
+    <AuthFrame cover title="Đăng nhập" detail="Dùng tài khoản Blog của bạn.">
       <View style={styles.form}>
         <EmailField
           value={email}
@@ -351,7 +351,7 @@ export function ResetPasswordScreen({ navigation }: Props<'ResetPassword'>) {
   return (
     <AuthFrame
       title="Đặt lại mật khẩu"
-      detail="Dán liên kết hoặc mã nhận được từ email của Dev.Log."
+      detail="Dán liên kết hoặc mã nhận được từ email đặt lại mật khẩu."
       back={navigation.goBack}
     >
       <Field

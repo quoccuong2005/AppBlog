@@ -75,23 +75,33 @@ export function NotificationsScreen() {
         onEndReached={list.loadMore}
         ListHeaderComponent={
           <View style={styles.header}>
-            <Text accessibilityRole="header" style={type.display}>
-              Thông báo
-            </Text>
-            <View style={styles.toolbar}>
-              <Text style={[type.muted, shared.grow]}>
-                {unread
-                  ? `${unread} chưa đọc trong danh sách`
-                  : 'Hoạt động trên Dev.Log'}
+            <View style={styles.titleRow}>
+              <Text
+                accessibilityRole="header"
+                style={[type.display, shared.grow]}
+              >
+                Thông báo
               </Text>
-              {list.items.length > 0 && (
-                <TextButton
-                  label="Đọc tất cả"
-                  onPress={markAllRead}
-                  disabled={mutation.busy || list.mode !== 'ready'}
-                />
-              )}
+              <View style={styles.headerMark}>
+                <Icon name="bell" size={24} />
+              </View>
             </View>
+            {list.items.length > 0 && (
+              <View style={styles.toolbar}>
+                <Text style={[type.muted, shared.grow]}>
+                  {unread
+                    ? `${unread} chưa đọc trong danh sách`
+                    : 'Đã đọc các mục hiển thị'}
+                </Text>
+                <View style={styles.readAction}>
+                  <TextButton
+                    label="Đọc tất cả"
+                    onPress={markAllRead}
+                    disabled={mutation.busy || list.mode !== 'ready'}
+                  />
+                </View>
+              </View>
+            )}
             {list.error && <Notice message={list.error} />}
             {mutation.error && <Notice message={mutation.error} />}
             {list.error && <TextButton label="Thử lại" onPress={list.reload} />}
@@ -101,11 +111,13 @@ export function NotificationsScreen() {
           list.mode === 'loading' ? (
             <LoadingRows />
           ) : list.error ? undefined : (
-            <EmptyState
-              icon="bell"
-              title="Chưa có thông báo"
-              detail="Thông báo mới sẽ xuất hiện ở đây."
-            />
+            <View style={[shared.card, styles.emptyCard]}>
+              <EmptyState
+                icon="inbox"
+                title="Chưa có thông báo"
+                detail="Thông báo mới sẽ xuất hiện ở đây."
+              />
+            </View>
           )
         }
         ListFooterComponent={
@@ -154,10 +166,25 @@ export function NotificationsScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: { paddingTop: 12, paddingBottom: 5, gap: 8 },
+  header: { paddingTop: 16, paddingBottom: 8, gap: 12 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  headerMark: {
+    width: 53,
+    height: 53,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 18,
+    backgroundColor: colors.lavender,
+  },
   toolbar: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  readAction: {
+    borderRadius: 22,
+    backgroundColor: colors.lavender,
+    paddingHorizontal: 12,
+  },
+  emptyCard: { paddingVertical: 24 },
   notification: { flexDirection: 'row', gap: 12 },
-  unread: { borderColor: '#DCCDF8', backgroundColor: '#FAF6FF' },
+  unread: { borderColor: '#DED1FA', backgroundColor: colors.violetWash },
   mark: {
     width: 38,
     height: 38,

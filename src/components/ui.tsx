@@ -42,7 +42,7 @@ export function Button({
   label: string;
   onPress: () => void;
   icon?: IconName;
-  variant?: 'primary' | 'secondary' | 'danger';
+  variant?: 'primary' | 'secondary' | 'danger' | 'light';
   busy?: boolean;
   disabled?: boolean;
 }) {
@@ -55,6 +55,7 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
       accessibilityState={{ busy, disabled: disabled || busy }}
       disabled={busy || disabled}
       onPress={onPress}
@@ -124,13 +125,13 @@ export function IconButton({
 
 export function Brand() {
   return (
-    <View style={styles.brand} accessibilityLabel="Dev.Log">
-      <View style={styles.brandMark}>
-        <Icon name="terminal" color={colors.surface} size={19} />
-      </View>
-      <Text style={styles.wordmark}>
-        Dev<Text style={styles.brandAccent}>.</Text>Log
-      </Text>
+    <View style={styles.brand} accessibilityLabel="Blog">
+      <Image
+        accessible={false}
+        source={require('../assets/devlog-icon.png')}
+        style={styles.brandMark}
+      />
+      <Text style={styles.wordmark}>Blog</Text>
     </View>
   );
 }
@@ -366,7 +367,7 @@ export const shared = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line,
     backgroundColor: colors.surface,
-    borderRadius: 19,
+    borderRadius: 23,
     padding: 16,
   },
   list: { paddingHorizontal: spacing.gutter, paddingBottom: 24, gap: 10 },
@@ -376,6 +377,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   screen: { flex: 1, backgroundColor: colors.background },
   topBar: {
+    ...shared.contentWidth,
     minHeight: 56,
     paddingHorizontal: spacing.gutter,
     gap: 12,
@@ -386,11 +388,11 @@ const styles = StyleSheet.create({
     ...shared.contentWidth,
     paddingHorizontal: spacing.gutter,
     paddingVertical: 16,
-    gap: 16,
+    gap: 18,
   },
   button: {
-    minHeight: 52,
-    borderRadius: 14,
+    minHeight: 54,
+    borderRadius: 16,
     paddingHorizontal: 16,
     paddingVertical: 12,
     justifyContent: 'center',
@@ -401,6 +403,12 @@ const styles = StyleSheet.create({
   primary: { backgroundColor: colors.accent },
   secondary: { backgroundColor: colors.lavender },
   danger: { backgroundColor: colors.dangerBg },
+  light: {
+    minHeight: 46,
+    borderRadius: 23,
+    paddingVertical: 8,
+    backgroundColor: colors.surface,
+  },
   dim: { opacity: 0.65 },
   buttonLabel: {
     fontSize: 15,
@@ -412,7 +420,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 14,
-    backgroundColor: colors.surface,
+    backgroundColor: '#FBF9FD',
     borderWidth: 1,
     borderColor: colors.line,
     alignItems: 'center',
@@ -441,8 +449,6 @@ const styles = StyleSheet.create({
     height: 37,
     borderRadius: 11,
     backgroundColor: colors.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   wordmark: {
     fontSize: 24,
@@ -450,21 +456,20 @@ const styles = StyleSheet.create({
     letterSpacing: -0.75,
     color: colors.ink,
   },
-  brandAccent: { color: colors.accent },
   field: { gap: 7 },
   inputWrap: {
     minHeight: 52,
-    backgroundColor: colors.surface,
+    backgroundColor: '#FBF9FD',
     borderWidth: 1,
     borderColor: colors.line,
-    borderRadius: 13,
+    borderRadius: 15,
     paddingLeft: 14,
     paddingRight: 6,
     flexDirection: 'row',
     gap: 10,
     alignItems: 'center',
   },
-  focused: { borderColor: colors.accent },
+  focused: { borderColor: colors.accent, backgroundColor: colors.surface },
   input: {
     flex: 1,
     color: colors.ink,

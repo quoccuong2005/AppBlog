@@ -9,12 +9,14 @@ export function MenuRow({
   detail,
   onPress,
   prominent = false,
+  tile,
 }: {
   icon: IconName;
   title: string;
   detail?: string;
   onPress: () => void;
   prominent?: boolean;
+  tile?: 'violet' | 'rose';
 }) {
   const color = prominent ? colors.surface : colors.ink;
   return (
@@ -25,17 +27,25 @@ export function MenuRow({
         shared.card,
         shared.row,
         prominent && styles.prominent,
+        tile && styles.tile,
+        tile === 'rose' && styles.roseTile,
         pressed && styles.dim,
       ]}
     >
-      <View style={[styles.mark, prominent && styles.prominentMark]}>
+      <View
+        style={[
+          styles.mark,
+          prominent && styles.prominentMark,
+          tile && styles.tileMark,
+        ]}
+      >
         <Icon
           name={icon}
           size={20}
           color={prominent ? colors.lilac : colors.accent}
         />
       </View>
-      <View style={shared.grow}>
+      <View style={[shared.grow, tile && styles.tileLabel]}>
         <Text style={[type.title, { color }]}>{title}</Text>
         {detail && (
           <Text style={[type.small, prominent && styles.prominentDetail]}>
@@ -43,11 +53,13 @@ export function MenuRow({
           </Text>
         )}
       </View>
-      <Icon
-        name="chevron-right"
-        size={20}
-        color={prominent ? colors.lilac : colors.muted}
-      />
+      <View style={tile ? styles.tileArrow : undefined}>
+        <Icon
+          name={tile ? 'arrow-up-right' : 'chevron-right'}
+          size={tile ? 17 : 20}
+          color={prominent ? colors.lilac : colors.muted}
+        />
+      </View>
     </Pressable>
   );
 }
@@ -64,5 +76,19 @@ const styles = StyleSheet.create({
   prominent: { backgroundColor: colors.hero, borderColor: colors.hero },
   prominentMark: { backgroundColor: '#3D2A58' },
   prominentDetail: { color: colors.lilac },
+  tile: {
+    flexBasis: '46%',
+    flexGrow: 1,
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    backgroundColor: colors.violetWash,
+    borderColor: colors.lavender,
+    minHeight: 137,
+    gap: 8,
+  },
+  roseTile: { backgroundColor: colors.roseWash, borderColor: '#F5DDE7' },
+  tileMark: { backgroundColor: colors.surface, marginBottom: 3 },
+  tileLabel: { gap: 3, alignSelf: 'stretch' },
+  tileArrow: { position: 'absolute', top: 17, right: 16 },
   dim: { opacity: 0.73 },
 });

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="devlog_launcher_background">#642ACB</color>
+    <color name="devlog_intro_background">#F9F7FD</color>
+</resources>
