@@ -27,11 +27,7 @@ import {
   ResetPasswordScreen,
   VerifyOTPScreen,
 } from '../screens/auth/AuthScreens';
-import {
-  CategoriesScreen,
-  CreatePostScreen,
-  HomeScreen,
-} from '../screens/HomeScreen';
+import { CreatePostScreen } from '../screens/HomeScreen';
 import { NotificationsScreen } from '../screens/NotificationsScreen';
 import {
   ChangePasswordScreen,
@@ -40,6 +36,12 @@ import {
 } from '../screens/profile/ProfileScreens';
 import { colors } from '../theme';
 import { AdminNavigator } from './AdminNavigator';
+// [TV2]
+import { BrowseCategoriesScreen } from '../screens/posts/BrowseCategoriesScreen';
+import { CategoryPostsScreen } from '../screens/posts/CategoryPostsScreen';
+import { HomeFeedScreen } from '../screens/posts/HomeFeedScreen';
+import { PostDetailScreen } from '../screens/posts/PostDetailScreen';
+import { SearchScreen } from '../screens/posts/SearchScreen';
 import type { AuthStackParams, MainTabParams, RootStackParams } from './types';
 
 const Root = createNativeStackNavigator<RootStackParams>();
@@ -116,12 +118,12 @@ function MainTabs() {
     <Tab.Navigator screenOptions={tabScreenOptions}>
       <Tab.Screen
         name="Home"
-        component={HomeScreen}
+        component={HomeFeedScreen}
         options={{ title: 'Trang chủ' }}
       />
       <Tab.Screen
         name="Categories"
-        component={CategoriesScreen}
+        component={BrowseCategoriesScreen}
         options={{ title: 'Chuyên mục' }}
       />
       <Tab.Screen
@@ -189,6 +191,10 @@ export function RootNavigator() {
               name="ChangePassword"
               component={ChangePasswordScreen}
             />
+            {/* [TV2] */}
+            <Root.Screen name="PostDetail" component={PostDetailScreen} />
+            <Root.Screen name="CategoryPosts" component={CategoryPostsScreen} />
+            <Root.Screen name="Search" component={SearchScreen} />
             {state.user.role === 'admin' && (
               <Root.Screen name="Admin" component={AdminNavigator} />
             )}

@@ -37,6 +37,21 @@ async function press(app: ReactTestRenderer.ReactTestRenderer, label: string) {
   await ReactTestRenderer.act(async () => button?.props.onPress());
 }
 
+async function pressTab(
+  app: ReactTestRenderer.ReactTestRenderer,
+  label: string,
+) {
+  // Nút tab của bottom-tabs có nhãn dạng "Cá nhân, tab, 5 of 5".
+  const tab = app.root.findAll(
+    node =>
+      typeof node.props.onPress === 'function' &&
+      typeof node.props.accessibilityLabel === 'string' &&
+      node.props.accessibilityLabel.startsWith(`${label}, tab`),
+  )[0];
+  expect(tab).toBeDefined();
+  await ReactTestRenderer.act(async () => tab.props.onPress());
+}
+
 afterEach(async () => {
   await ReactTestRenderer.act(async () => mounted?.unmount());
   mounted = undefined;
@@ -78,7 +93,11 @@ test.each(['user', 'admin'] as const)(
     });
     apiClient.defaults.adapter = async config => {
       const data =
-        config.url === '/auth/me'
+        config.url === '/posts'
+          ? { posts: [], total: 0, page: 1, limit: 10 }
+          : config.url === '/categories'
+          ? { categories: [] }
+          : config.url === '/auth/me'
           ? {
               user: {
                 id: 1,
@@ -101,7 +120,8 @@ test.each(['user', 'admin'] as const)(
 
     const app = await renderApp();
     expect(textOf(app.root)).toContain('Trang chủ');
-    await press(app, 'Cá nhân');
+    expect(textOf(app.root)).toContain('Chưa có bài viết nào');
+    await pressTab(app, 'Cá nhân');
     expect(textOf(app.root)).toContain('Người dùng mẫu');
 
     if (role === 'admin') {
