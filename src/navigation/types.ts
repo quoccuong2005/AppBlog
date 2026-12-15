@@ -27,6 +27,7 @@ export type RootStackParams = {
   Main: NavigatorScreenParams<MainTabParams> | undefined;
   EditProfile: undefined;
   EditPost: { post: Post };
+  MyPosts: undefined;
   ChangePassword: undefined;
   Admin: NavigatorScreenParams<AdminStackParams> | undefined;
 };

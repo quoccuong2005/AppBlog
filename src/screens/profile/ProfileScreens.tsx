@@ -110,6 +110,12 @@ export function UserProfileScreen() {
             Tài khoản
           </Text>
           <MenuRow
+            title="Bài viết của tôi"
+            detail="Theo dõi trạng thái duyệt và chỉnh sửa"
+            icon="file-text"
+            onPress={() => navigation.navigate('MyPosts')}
+          />
+          <MenuRow
             title="Sửa hồ sơ"
             detail="Tên, ảnh đại diện, giới thiệu"
             icon="edit-3"

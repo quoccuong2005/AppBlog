@@ -21,7 +21,7 @@ export function CategoryPicker({ selectedId, onSelect }: Props) {
   const request = useRef<AbortController | null>(null);
   const create = useSubmission();
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (): Promise<Category[]> => {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
@@ -29,11 +29,19 @@ export function CategoryPicker({ selectedId, onSelect }: Props) {
     setError('');
     try {
       const list = await categoryApi.list(controller.signal);
-      if (!controller.signal.aborted) setCategories(list);
+      if (!controller.signal.aborted) {
+        setCategories(list);
+      }
+      return list;
     } catch (failure) {
-      if (!controller.signal.aborted) setError(errorMessage(failure));
+      if (!controller.signal.aborted) {
+        setError(errorMessage(failure));
+      }
+      return [];
     } finally {
-      if (!controller.signal.aborted) setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -53,6 +61,20 @@ export function CategoryPicker({ selectedId, onSelect }: Props) {
         category = await categoryApi.create(name);
       } catch (failure) {
         if (statusOf(failure) === 409) {
+          const existing = categories.find(
+            item => item.name.trim().toLowerCase() === name.toLowerCase(),
+          );
+          if (existing) {
+            onSelect(existing);
+          } else {
+            const refreshed = await reload();
+            const matched = refreshed.find(
+              item => item.name.trim().toLowerCase() === name.toLowerCase(),
+            );
+            if (matched) {
+              onSelect(matched);
+            }
+          }
           throw new Error('Danh mục này đã tồn tại. Hãy chọn trong danh sách.');
         }
         throw failure;

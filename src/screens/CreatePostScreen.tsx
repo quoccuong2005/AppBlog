@@ -1,12 +1,18 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { postApi } from '../api/post.api';
 import type { CreatePostPayload } from '../api/content.models';
 import { PostForm, type PostFormValues } from '../components/PostForm';
 import { Brand, Content, Screen } from '../components/ui';
+import type { RootStackParams } from '../navigation/types';
 import { type } from '../theme';
 
 export function CreatePostScreen() {
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParams>>();
+
   async function handleCreate(values: PostFormValues): Promise<string> {
     const payload: CreatePostPayload = {
       title: values.title,
@@ -15,6 +21,7 @@ export function CreatePostScreen() {
       ...(values.thumbnail ? { thumbnail: values.thumbnail } : {}),
     };
     const post = await postApi.create(payload);
+    navigation.navigate('MyPosts');
     return `Bài viết “${post.title}” đã được gửi và đang chờ duyệt.`;
   }
 

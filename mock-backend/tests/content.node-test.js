@@ -144,3 +144,35 @@ test('Admin can create categories and posts but sees only own My Posts', async (
   assert.equal(mine.data.total, 4);
   assert.ok(mine.data.posts.every(post => post.author_id === 2));
 }));
+
+test('Pagination stress test with 65 new user posts and 5 admin posts preserves order and isolation', async () => withApi(async ({ request, user, admin }) => {
+  for (let i = 1; i <= 65; i += 1) {
+    const res = await request('/posts', {
+      method: 'POST',
+      token: user,
+      body: { title: `Stress ${i}`, content: `Body ${i}`, category_id: 1 },
+    });
+    assert.equal(res.status, 201);
+  }
+  for (let i = 1; i <= 5; i += 1) {
+    const res = await request('/posts', {
+      method: 'POST',
+      token: admin,
+      body: { title: `Other ${i}`, content: `Body ${i}`, category_id: 1 },
+    });
+    assert.equal(res.status, 201);
+  }
+  const seen = [];
+  for (let page = 1; page <= 4; page += 1) {
+    const res = await request(`/users/me/posts?page=${page}&limit=20`, { token: user });
+    assert.equal(res.status, 200);
+    assert.equal(res.data.total, 74);
+    assert.equal(res.data.posts.length, page < 4 ? 20 : 14);
+    assert.ok(res.data.posts.every(post => post.author_id === 1));
+    seen.push(...res.data.posts.map(post => post.id));
+  }
+  assert.equal(new Set(seen).size, 74);
+  const emptyPage = await request('/users/me/posts?page=5&limit=20', { token: user });
+  assert.equal(emptyPage.status, 200);
+  assert.equal(emptyPage.data.posts.length, 0);
+}));

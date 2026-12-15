@@ -152,13 +152,37 @@ test('edits title, content, thumbnail, category and sends only changed fields in
   expect(text()).toContain('Đã lưu thay đổi');
 });
 
-test('shows backend error and preserves edited draft on PATCH failure', async () => {
+test('shows backend error, does not goBack, and allows retry on PATCH failure', async () => {
   jest.mocked(postApi.update).mockRejectedValueOnce(new Error('Lỗi kết nối'));
-  await render();
+  const canGoBack = jest.fn(() => true);
+  await ReactTestRenderer.act(async () => {
+    screen = ReactTestRenderer.create(
+      <EditPostScreen
+        route={{ key: 'EditPost-1', name: 'EditPost', params: { post: basePost } }}
+        navigation={{ goBack, canGoBack } as never}
+      />,
+    );
+  });
   await change('Tiêu đề *', 'Bản nháp đã sửa');
   await press('Lưu thay đổi');
   expect(text()).toContain('Lỗi kết nối');
+  expect(goBack).not.toHaveBeenCalled();
   expect(field('Tiêu đề *').props.value).toBe('Bản nháp đã sửa');
+
+  await press('Lưu thay đổi');
+  expect(postApi.update).toHaveBeenCalledTimes(2);
+  expect(goBack).toHaveBeenCalledTimes(1);
+});
+
+test('prevents unnecessary PATCH when no fields changed and sends null when clearing thumbnail', async () => {
+  await render();
+  await press('Lưu thay đổi');
+  expect(text()).toContain('Chưa có thay đổi nào để lưu.');
+  expect(postApi.update).not.toHaveBeenCalled();
+
+  await change('URL ảnh bìa', '');
+  await press('Lưu thay đổi');
+  expect(postApi.update).toHaveBeenCalledWith(2, { thumbnail: null });
 });
 
 test('prevents double-submit while PATCH request is pending', async () => {
