@@ -1,4 +1,4 @@
-export const APP_DATA_MODE: 'mock' | 'production' = 'mock';
+export const APP_DATA_MODE = 'production' as 'mock' | 'production';
 export const MOCK_API_URL = 'http://localhost:4000/api';
 export const PRODUCTION_API_URL = 'https://blogbackend-weld.vercel.app/api';
 export const API_URL =

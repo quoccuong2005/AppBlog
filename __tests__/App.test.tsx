@@ -73,7 +73,7 @@ test.each(['user', 'admin'] as const)(
         accessToken: 'test-access',
         refreshToken: 'test-refresh',
       }),
-      service: 'com.appblog.session',
+      service: 'com.appblog.session.production',
       storage: 'keychain',
     });
     apiClient.defaults.adapter = async config => {

@@ -261,3 +261,26 @@ test('navigates to EditPost route inside a stack navigator with post params', as
   expect(text()).toContain('Chỉnh sửa bài viết');
   expect(field('Tiêu đề *').props.value).toBe('Bài viết chờ duyệt');
 });
+
+test('edits a production summary post without content or category_id by matching category_name', async () => {
+  const prodSummary: Post = {
+    id: 6,
+    title: 'D',
+    slug: 'd',
+    status: 'pending',
+    thumbnail: null,
+    category_name: 'Technology',
+    created_at: '2026-12-15T09:45:46.058Z',
+    updated_at: '2026-12-15T09:45:46.058Z',
+  };
+  await render(prodSummary);
+  expect(text()).toContain('Đang chọn: Technology');
+  const contentInput = field('Nội dung bài viết (tùy chọn cập nhật)');
+  expect(contentInput.props.placeholder).toContain('giữ nguyên nội dung cũ');
+  await change('Tiêu đề *', 'D updated');
+  await press('Lưu thay đổi');
+  expect(postApi.update).toHaveBeenCalledWith(6, {
+    title: 'D updated',
+    category_id: 1,
+  });
+});

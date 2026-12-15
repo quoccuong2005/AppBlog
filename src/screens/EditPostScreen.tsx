@@ -26,10 +26,10 @@ export function EditPostScreen({ route, navigation }: Props) {
     if (values.title !== currentPost.title) {
       payload.title = values.title;
     }
-    if (values.content !== currentPost.content) {
+    if (values.content && values.content !== currentPost.content) {
       payload.content = values.content;
     }
-    if (values.category_id !== currentPost.category_id) {
+    if (values.category_id > 0 && values.category_id !== currentPost.category_id) {
       payload.category_id = values.category_id;
     }
     if (values.thumbnail !== currentPost.thumbnail) {
@@ -41,7 +41,11 @@ export function EditPostScreen({ route, navigation }: Props) {
 
     const wasRejected = currentPost.status === 'rejected';
     const updated = await postApi.update(currentPost.id, payload);
-    setCurrentPost(updated);
+    setCurrentPost(previous => ({
+      ...previous,
+      ...updated,
+      reject_reason: updated.reject_reason ?? null,
+    }));
     if (navigation.canGoBack?.()) {
       navigation.goBack();
     }
@@ -71,6 +75,11 @@ export function EditPostScreen({ route, navigation }: Props) {
             }
           />
         )}
+        {editable && currentPost.content === undefined && (
+          <Text style={type.small}>
+            Danh sách bài viết không trả về nội dung cũ. Bạn có thể sửa tiêu đề, ảnh bìa, danh mục hoặc nhập nội dung mới nếu muốn cập nhật.
+          </Text>
+        )}
         <PostForm
           heading="Nội dung bài viết"
           subtitle="Chỉ những thay đổi hợp lệ mới được gửi lên máy chủ."
@@ -82,6 +91,14 @@ export function EditPostScreen({ route, navigation }: Props) {
             thumbnail: currentPost.thumbnail,
             category_id: currentPost.category_id,
           }}
+          initialCategoryName={currentPost.category_name ?? undefined}
+          contentLabel={
+            currentPost.content === undefined
+              ? 'Nội dung bài viết (tùy chọn cập nhật)'
+              : 'Nội dung *'
+          }
+          contentOptional={currentPost.content === undefined}
+          categoryOptional={currentPost.category_id === undefined}
           disabled={!editable}
           onSubmit={handleSave}
         />

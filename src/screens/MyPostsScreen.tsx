@@ -97,9 +97,13 @@ export function MyPostsScreen() {
   function renderPost({ item }: { item: Post }) {
     const meta = STATUS_META[item.status];
     const canEdit = item.status === 'pending' || item.status === 'rejected';
-    const categoryName = categoryNames[item.category_id];
+    const categoryName =
+      item.category_name ??
+      (item.category_id !== undefined
+        ? categoryNames[item.category_id]
+        : undefined);
     const showUpdated =
-      item.updated_at && item.updated_at !== item.created_at;
+      Boolean(item.updated_at) && item.updated_at !== item.created_at;
 
     return (
       <View style={[shared.card, styles.card]}>
@@ -131,7 +135,7 @@ export function MyPostsScreen() {
         </View>
         <View style={styles.dateRow}>
           <Text style={type.small}>Tạo: {formatDate(item.created_at)}</Text>
-          {showUpdated && (
+          {showUpdated && item.updated_at && (
             <Text style={type.small}>
               Cập nhật: {formatDate(item.updated_at)}
             </Text>

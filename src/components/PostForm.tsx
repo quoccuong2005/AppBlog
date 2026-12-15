@@ -18,6 +18,11 @@ interface Props {
   submitLabel: string;
   submitIcon: IconName;
   initialValues?: Partial<PostFormValues>;
+  initialCategoryName?: string;
+  contentLabel?: string;
+  contentPlaceholder?: string;
+  contentOptional?: boolean;
+  categoryOptional?: boolean;
   disabled?: boolean;
   resetOnSuccess?: boolean;
   onSubmit: (values: PostFormValues) => Promise<string>;
@@ -34,6 +39,11 @@ export function PostForm({
   submitLabel,
   submitIcon,
   initialValues,
+  initialCategoryName,
+  contentLabel,
+  contentPlaceholder,
+  contentOptional = false,
+  categoryOptional = false,
   disabled = false,
   resetOnSuccess = false,
   onSubmit,
@@ -60,10 +70,10 @@ export function PostForm({
       if (!trimmedTitle) {
         throw new Error('Vui lòng nhập tiêu đề bài viết.');
       }
-      if (!trimmedContent) {
+      if (!contentOptional && !trimmedContent) {
         throw new Error('Vui lòng nhập nội dung bài viết.');
       }
-      if (!categoryId) {
+      if (!categoryOptional && !categoryId) {
         throw new Error('Vui lòng chọn danh mục.');
       }
       if (trimmedThumbnail && !validThumbnail(trimmedThumbnail)) {
@@ -72,7 +82,7 @@ export function PostForm({
       const message = await onSubmit({
         title: trimmedTitle,
         content: trimmedContent,
-        category_id: categoryId,
+        category_id: categoryId ?? 0,
         thumbnail: trimmedThumbnail || null,
       });
       setSuccess(message);
@@ -100,8 +110,18 @@ export function PostForm({
         maxLength={200}
       />
       <Field
-        label="Nội dung *"
-        placeholder="Bắt đầu viết câu chuyện của bạn..."
+        label={
+          contentLabel ??
+          (contentOptional
+            ? 'Nội dung bài viết (tùy chọn cập nhật)'
+            : 'Nội dung *')
+        }
+        placeholder={
+          contentPlaceholder ??
+          (contentOptional
+            ? 'Nhập nội dung mới nếu muốn cập nhật (để trống để giữ nguyên nội dung cũ)'
+            : 'Bắt đầu viết câu chuyện của bạn...')
+        }
         value={content}
         onChangeText={setContent}
         editable={!locked}
@@ -120,6 +140,7 @@ export function PostForm({
       />
       <CategoryPicker
         selectedId={categoryId}
+        initialCategoryName={initialCategoryName}
         onSelect={category => {
           if (!locked) {
             setCategoryId(category.id);

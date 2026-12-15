@@ -6,19 +6,43 @@ export interface Category {
   post_count: number;
 }
 
-export interface Post {
+export type PostStatus = 'pending' | 'approved' | 'rejected' | 'hidden';
+
+export interface PostSummary {
   id: number;
   title: string;
-  content: string;
-  category_id: number;
+  slug?: string;
+  content?: string;
+  category_id?: number;
+  category_name?: string | null;
   thumbnail: string | null;
-  status: 'pending' | 'approved' | 'rejected' | 'hidden';
-  author_id: number;
-  reject_reason: string | null;
-  comment_locked: boolean;
+  status: PostStatus;
+  author_id?: number;
+  reject_reason?: string | null;
+  comment_locked?: boolean;
+  view_count?: number;
+  is_pinned?: boolean;
+  comment_count?: number;
   created_at: string;
-  updated_at: string;
+  updated_at?: string;
 }
+
+export interface PostMutationResult {
+  id: number;
+  title: string;
+  slug?: string;
+  status: PostStatus;
+  content?: string;
+  category_id?: number;
+  thumbnail?: string | null;
+  author_id?: number;
+  reject_reason?: string | null;
+  comment_locked?: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export type Post = PostSummary;
 
 export interface CreatePostPayload {
   title: string;
@@ -28,4 +52,4 @@ export interface CreatePostPayload {
 }
 
 export type UpdatePostPayload = Partial<CreatePostPayload>;
-export type MyPostStatus = NonNullable<Post['status']>;
+export type MyPostStatus = PostStatus;

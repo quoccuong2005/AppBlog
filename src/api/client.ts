@@ -1,9 +1,9 @@
 import axios, { type InternalAxiosRequestConfig } from 'axios';
 import * as Keychain from 'react-native-keychain';
-import { API_URL } from './config';
+import { API_URL, APP_DATA_MODE } from './config';
 import { parseTokens, record, type SessionTokens } from './models';
 
-const SERVICE = 'com.appblog.session';
+const SERVICE = `com.appblog.session.${APP_DATA_MODE}`;
 const options = {
   baseURL: API_URL,
   timeout: 15000,

@@ -4,6 +4,11 @@ import type { Category } from './content.models';
 
 export function parseCategory(value: unknown): Category {
   const category = record(value);
+  const rawCount = category.post_count;
+  const postCount =
+    typeof rawCount === 'string' && /^\d+$/.test(rawCount)
+      ? Number(rawCount)
+      : rawCount;
   if (
     typeof category.id !== 'number' ||
     !Number.isSafeInteger(category.id) ||
@@ -14,9 +19,9 @@ export function parseCategory(value: unknown): Category {
     !category.slug ||
     (category.description !== null &&
       typeof category.description !== 'string') ||
-    typeof category.post_count !== 'number' ||
-    !Number.isSafeInteger(category.post_count) ||
-    category.post_count < 0
+    typeof postCount !== 'number' ||
+    !Number.isSafeInteger(postCount) ||
+    postCount < 0
   ) {
     throw new Error('Máy chủ trả về danh mục không hợp lệ.');
   }
@@ -25,7 +30,7 @@ export function parseCategory(value: unknown): Category {
     name: category.name,
     slug: category.slug,
     description: category.description,
-    post_count: category.post_count,
+    post_count: postCount,
   } as Category;
 }
 

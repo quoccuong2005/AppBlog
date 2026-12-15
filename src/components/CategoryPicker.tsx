@@ -9,10 +9,15 @@ import { Button, EmptyState, Field, Notice, TextButton } from './ui';
 
 interface Props {
   selectedId: number | null;
+  initialCategoryName?: string;
   onSelect: (category: Category) => void;
 }
 
-export function CategoryPicker({ selectedId, onSelect }: Props) {
+export function CategoryPicker({
+  selectedId,
+  initialCategoryName,
+  onSelect,
+}: Props) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -49,6 +54,19 @@ export function CategoryPicker({ selectedId, onSelect }: Props) {
     reload();
     return () => request.current?.abort();
   }, [reload]);
+
+  useEffect(() => {
+    if (selectedId !== null || !initialCategoryName || categories.length === 0) {
+      return;
+    }
+    const target = initialCategoryName.trim().toLowerCase();
+    const matched = categories.find(
+      item => item.name.trim().toLowerCase() === target,
+    );
+    if (matched) {
+      onSelect(matched);
+    }
+  }, [categories, initialCategoryName, onSelect, selectedId]);
 
   function addCategory() {
     create.submit(async () => {
