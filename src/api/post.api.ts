@@ -3,6 +3,7 @@ import { parsePage, record, responseData, type Page } from './models';
 import type {
   CreatePostPayload,
   MyPostStatus,
+  PostDetail,
   PostMutationResult,
   PostStatus,
   PostSummary,
@@ -137,6 +138,38 @@ export function parsePostMutation(value: unknown): PostMutationResult {
   };
 }
 
+export function parsePostDetail(value: unknown): PostDetail {
+  const post = record(value);
+  if (
+    !isPositiveInt(post.id) ||
+    typeof post.title !== 'string' ||
+    !post.title.trim() ||
+    typeof post.content !== 'string' ||
+    !post.content.trim() ||
+    !isPositiveInt(post.category_id) ||
+    (post.thumbnail !== null && typeof post.thumbnail !== 'string') ||
+    typeof post.status !== 'string' ||
+    !statuses.has(post.status as PostStatus) ||
+    (post.reject_reason !== null && typeof post.reject_reason !== 'string') ||
+    typeof post.created_at !== 'string' ||
+    !post.created_at
+  ) {
+    throw new Error('Máy chủ trả về bài viết không hợp lệ.');
+  }
+  const optional = parseOptionalFields(post);
+  return {
+    ...optional,
+    id: post.id,
+    title: post.title,
+    content: post.content,
+    category_id: post.category_id,
+    thumbnail: post.thumbnail,
+    status: post.status as PostStatus,
+    reject_reason: post.reject_reason,
+    created_at: post.created_at,
+  };
+}
+
 export const parsePost = parsePostSummary;
 
 function mutationFromResponse(value: unknown): PostMutationResult {
@@ -185,5 +218,13 @@ export const postApi = {
     }
     const result = parsePage<unknown>(data, 'posts', page, limit);
     return { ...result, items: result.items.map(parsePostSummary) };
+  },
+  async myPostDetail(id: number, signal?: AbortSignal): Promise<PostDetail> {
+    const { data } = await apiClient.get(
+      `/users/me/posts/${encodeURIComponent(String(id))}`,
+      { signal },
+    );
+    const payload = record(responseData(data));
+    return parsePostDetail(payload.post ?? payload);
   },
 };

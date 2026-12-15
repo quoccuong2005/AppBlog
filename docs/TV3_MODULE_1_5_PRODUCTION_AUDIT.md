@@ -93,3 +93,19 @@ Production API: `https://blogbackend-weld.vercel.app/api`
 | **Module 3 – Create Post** | **PASS** (HTTP + Unit) / **Manual UI pending** | `POST /posts` (`201`) + persistence qua re-login đã **PASS**; cần bấm thử lại trên bản build mới ở Simulator. |
 | **Module 4 – Edit Post** | **PASS** (HTTP + Unit) / **Manual UI pending** | `PATCH /posts/:id` (`200`) + persistence qua re-login đã **PASS**; cần bấm thử lại trên bản build mới ở Simulator. |
 | **Module 5 – My Posts** | **PASS** (HTTP + Unit) / **Manual UI pending** | `GET /users/me/posts` (`200`, 5 filters) + pagination/persistence đã **PASS**; cần bấm thử lại trên bản build mới ở Simulator. |
+
+---
+
+## H. Cập nhật sau khi Backend bổ sung `GET /api/users/me/posts/{postId}`
+
+- **Backend đã bổ sung**: Endpoint `GET /api/users/me/posts/{postId}` (xác thực Bearer token tác giả) trả về đầy đủ:
+  `{ "post": { "id", "title", "content", "category_id", "thumbnail", "status", "reject_reason", "created_at", "updated_at" } }`.
+- **So sánh trước / sau**:
+  - *Trước*: `GET /api/users/me/posts` chỉ trả summary (`category_name`, không có `content`, `category_id`, `reject_reason`), và `GET /api/posts/{slug}` trả `404` cho bài `pending`/`rejected`.
+  - *Sau*: `EditPostScreen` gọi `postApi.myPostDetail(id)` (`GET /api/users/me/posts/{id}`) khi mở từ `MyPostsScreen` summary, hiển thị loading/error+retry, điền đầy đủ `title`, `content` cũ, `thumbnail`, tự chọn `category_id`, hiển thị `reject_reason` nếu có, và đã bỏ ghi chú/placeholder tạm thời.
+- **Kiểm chứng Production Persistence (trên bài `id: 7`)**:
+  1. `GET /api/users/me/posts/7` → `200`, nhận đầy đủ `content` cũ (`"Updated content on production"`), `category_id: 1`, `reject_reason: null`.
+  2. `PATCH /api/posts/7` chỉ sửa `title` (`"TV3 Title Only Updated"`) → `GET /api/users/me/posts/7` xác nhận `content` cũ được giữ nguyên.
+  3. `PATCH /api/posts/7` sửa `content` nhiều đoạn → `POST /auth/logout` → `POST /auth/login` lại → `GET /api/users/me/posts/7` (`200`) xác nhận `title` mới và `content` mới vẫn tồn tại.
+- **File đã sửa thêm**: `src/api/content.models.ts`, `src/api/post.api.ts`, `src/screens/EditPostScreen.tsx`, `mock-backend/routes/content.js`, `__tests__/EditPostScreen.test.tsx`, `__tests__/MyPostsScreen.test.tsx`, `__tests__/content-api.test.ts`.
+- **Regression Tests & Build mới nhất**: `tsc` (0 lỗi), `eslint` (0 lỗi), `jest` (**6/6 suites, 58/58 tests**), `mock:test` (**18/18 tests**), `git diff --check` (0 lỗi), iOS Debug Build (**BUILD SUCCEEDED**, đã cài lên `iPhone 16 Pro` Simulator).

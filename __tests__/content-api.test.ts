@@ -295,3 +295,31 @@ test('parses observed production My Posts, Create Post, Update Post and empty re
   const updated = await postApi.update(7, { title: 'TV3 Prod Verification Updated' });
   expect(updated).toMatchObject({ id: 7, title: 'TV3 Prod Verification Updated', status: 'pending' });
 });
+
+test('parses observed production GET /users/me/posts/:id detail response', async () => {
+  apiClient.defaults.adapter = async config =>
+    respond(config, {
+      post: {
+        id: 7,
+        title: 'TV3 Prod Persistence Verified',
+        content: 'Updated content on production',
+        category_id: 1,
+        thumbnail: null,
+        status: 'pending',
+        reject_reason: null,
+        created_at: '2026-12-15T09:54:18.349Z',
+        updated_at: '2026-12-15T09:55:53.144Z',
+      },
+    });
+
+  const detail = await postApi.myPostDetail(7);
+  expect(detail).toMatchObject({
+    id: 7,
+    title: 'TV3 Prod Persistence Verified',
+    content: 'Updated content on production',
+    category_id: 1,
+    thumbnail: null,
+    status: 'pending',
+    reject_reason: null,
+  });
+});

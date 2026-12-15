@@ -260,7 +260,7 @@ test('navigates to EditPost, submits rejected post, returns and refreshes list a
   expect(text()).toContain('Chỉnh sửa bài viết');
   const contentField = tree.root
     .findAllByType(Field)
-    .find(node => node.props.label === 'Nội dung *')!;
+    .find(node => node.props.label === 'Nội dung bài viết *')!;
   await ReactTestRenderer.act(async () =>
     contentField.props.onChangeText('Nội dung đã sửa'),
   );

@@ -42,6 +42,20 @@ export interface PostMutationResult {
   updated_at?: string;
 }
 
+export interface PostDetail {
+  id: number;
+  title: string;
+  content: string;
+  category_id: number;
+  thumbnail: string | null;
+  status: PostStatus;
+  reject_reason: string | null;
+  author_id?: number;
+  comment_locked?: boolean;
+  created_at: string;
+  updated_at?: string;
+}
+
 export type Post = PostSummary;
 
 export interface CreatePostPayload {
