@@ -1,0 +1,239 @@
+import React from 'react';
+import { Text } from 'react-native';
+import { NavigationContainer } from '@react-navigation/native';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import ReactTestRenderer from 'react-test-renderer';
+import { categoryApi } from '../src/api/category.api';
+import { postApi } from '../src/api/post.api';
+import type { Category, Post } from '../src/api/content.models';
+import { Button, Field } from '../src/components/ui';
+import type { RootStackParams } from '../src/navigation/types';
+import { EditPostScreen } from '../src/screens/EditPostScreen';
+
+const tech: Category = {
+  id: 1,
+  name: 'Technology',
+  slug: 'technology',
+  description: null,
+  post_count: 3,
+};
+const design: Category = {
+  id: 2,
+  name: 'Design',
+  slug: 'design',
+  description: null,
+  post_count: 1,
+};
+
+const basePost: Post = {
+  id: 2,
+  title: 'Bài viết chờ duyệt',
+  content: 'Nội dung ban đầu',
+  category_id: 1,
+  thumbnail: 'https://example.com/old.jpg',
+  status: 'pending',
+  author_id: 1,
+  reject_reason: null,
+  comment_locked: false,
+  created_at: '2026-01-01T00:00:00.000Z',
+  updated_at: '2026-01-01T00:00:00.000Z',
+};
+
+let screen: ReactTestRenderer.ReactTestRenderer;
+const goBack = jest.fn();
+
+function makeProps(post: Post) {
+  return {
+    route: { key: 'EditPost-1', name: 'EditPost' as const, params: { post } },
+    navigation: { goBack } as never,
+  };
+}
+
+function field(label: string) {
+  return screen.root
+    .findAllByType(Field)
+    .find(node => node.props.label === label)!;
+}
+
+function button(label: string) {
+  return screen.root
+    .findAllByType(Button)
+    .find(node => node.props.label === label)!;
+}
+
+function text() {
+  return screen.root
+    .findAllByType(Text)
+    .map(node => node.props.children)
+    .join(' ');
+}
+
+async function render(post: Post = basePost) {
+  await ReactTestRenderer.act(async () => {
+    screen = ReactTestRenderer.create(<EditPostScreen {...makeProps(post)} />);
+  });
+}
+
+async function change(label: string, value: string) {
+  await ReactTestRenderer.act(async () => field(label).props.onChangeText(value));
+}
+
+async function press(label: string) {
+  await ReactTestRenderer.act(async () => button(label).props.onPress());
+}
+
+async function choose(name: string) {
+  const option = screen.root.findAllByProps({
+    accessibilityLabel: `Chọn danh mục ${name}`,
+  })[0];
+  expect(option).toBeDefined();
+  await ReactTestRenderer.act(async () => option?.props.onPress());
+}
+
+beforeEach(() => {
+  goBack.mockReset();
+  jest.spyOn(categoryApi, 'list').mockResolvedValue([tech, design]);
+  jest.spyOn(postApi, 'update').mockImplementation(async (id, payload) => ({
+    ...basePost,
+    id,
+    ...payload,
+    status: 'pending',
+    reject_reason: null,
+  }));
+});
+
+afterEach(async () => {
+  if (screen) {
+    await ReactTestRenderer.act(async () => screen.unmount());
+  }
+  jest.restoreAllMocks();
+});
+
+test('renders EditPostScreen with initial post data and selected category from route params', async () => {
+  await render();
+  expect(text()).toContain('Chỉnh sửa bài viết');
+  expect(field('Tiêu đề *').props.value).toBe('Bài viết chờ duyệt');
+  expect(field('Nội dung *').props.value).toBe('Nội dung ban đầu');
+  expect(field('URL ảnh bìa').props.value).toBe('https://example.com/old.jpg');
+  expect(text()).toContain('Đang chọn: Technology');
+  const selectedOption = screen.root.findAllByProps({
+    accessibilityLabel: 'Chọn danh mục Technology',
+  })[0];
+  expect(selectedOption.props.accessibilityState.selected).toBe(true);
+});
+
+test('validates empty title and empty content before calling PATCH', async () => {
+  await render();
+  await change('Tiêu đề *', '   ');
+  await press('Lưu thay đổi');
+  expect(text()).toContain('Vui lòng nhập tiêu đề');
+
+  await change('Tiêu đề *', 'Tiêu đề hợp lệ');
+  await change('Nội dung *', '   ');
+  await press('Lưu thay đổi');
+  expect(text()).toContain('Vui lòng nhập nội dung');
+  expect(postApi.update).not.toHaveBeenCalled();
+});
+
+test('edits title, content, thumbnail, category and sends only changed fields in PATCH', async () => {
+  await render();
+  await change('Tiêu đề *', '  Tiêu đề mới  ');
+  await change('Nội dung *', '  Nội dung mới  ');
+  await change('URL ảnh bìa', 'https://example.com/new.jpg');
+  await choose('Design');
+  await press('Lưu thay đổi');
+
+  expect(postApi.update).toHaveBeenCalledWith(2, {
+    title: 'Tiêu đề mới',
+    content: 'Nội dung mới',
+    category_id: 2,
+    thumbnail: 'https://example.com/new.jpg',
+  });
+  expect(text()).toContain('Đã lưu thay đổi');
+});
+
+test('shows backend error and preserves edited draft on PATCH failure', async () => {
+  jest.mocked(postApi.update).mockRejectedValueOnce(new Error('Lỗi kết nối'));
+  await render();
+  await change('Tiêu đề *', 'Bản nháp đã sửa');
+  await press('Lưu thay đổi');
+  expect(text()).toContain('Lỗi kết nối');
+  expect(field('Tiêu đề *').props.value).toBe('Bản nháp đã sửa');
+});
+
+test('prevents double-submit while PATCH request is pending', async () => {
+  let finish!: (value: Post) => void;
+  jest.mocked(postApi.update).mockReturnValueOnce(
+    new Promise(resolve => {
+      finish = resolve;
+    }),
+  );
+  await render();
+  await change('Tiêu đề *', 'Tiêu đề mới');
+  ReactTestRenderer.act(() => {
+    button('Lưu thay đổi').props.onPress();
+  });
+  expect(button('Lưu thay đổi').props.busy).toBe(true);
+  ReactTestRenderer.act(() => {
+    button('Lưu thay đổi').props.onPress();
+  });
+  expect(postApi.update).toHaveBeenCalledTimes(1);
+  await ReactTestRenderer.act(async () =>
+    finish({ ...basePost, title: 'Tiêu đề mới' }),
+  );
+  expect(button('Lưu thay đổi').props.busy).toBe(false);
+});
+
+test('allows editing rejected post and resubmits it as pending', async () => {
+  const rejectedPost: Post = {
+    ...basePost,
+    id: 3,
+    status: 'rejected',
+    reject_reason: 'Thiếu ví dụ minh họa',
+  };
+  await render(rejectedPost);
+  expect(text()).toContain('Thiếu ví dụ minh họa');
+  await change('Nội dung *', 'Nội dung đã bổ sung ví dụ');
+  await press('Lưu thay đổi');
+  expect(postApi.update).toHaveBeenCalledWith(3, {
+    content: 'Nội dung đã bổ sung ví dụ',
+  });
+  expect(text()).toContain('đã được gửi duyệt lại');
+});
+
+test('blocks editing approved posts', async () => {
+  await render({ ...basePost, status: 'approved' });
+  expect(text()).toContain('Bài viết đã được duyệt nên không thể chỉnh sửa.');
+  expect(button('Lưu thay đổi').props.disabled).toBe(true);
+  expect(field('Tiêu đề *').props.editable).toBe(false);
+  await press('Lưu thay đổi');
+  expect(postApi.update).not.toHaveBeenCalled();
+});
+
+test('blocks editing hidden posts', async () => {
+  await render({ ...basePost, status: 'hidden' });
+  expect(text()).toContain('Bài viết đã bị ẩn nên không thể chỉnh sửa.');
+  expect(button('Lưu thay đổi').props.disabled).toBe(true);
+  expect(field('Nội dung *').props.editable).toBe(false);
+  await press('Lưu thay đổi');
+  expect(postApi.update).not.toHaveBeenCalled();
+});
+
+test('navigates to EditPost route inside a stack navigator with post params', async () => {
+  const Stack = createNativeStackNavigator<RootStackParams>();
+  await ReactTestRenderer.act(async () => {
+    screen = ReactTestRenderer.create(
+      <NavigationContainer>
+        <Stack.Navigator initialRouteName="EditPost" screenOptions={{ headerShown: false }}>
+          <Stack.Screen
+            name="EditPost"
+            component={EditPostScreen}
+            initialParams={{ post: basePost }}
+          />
+        </Stack.Navigator>
+      </NavigationContainer>,
+    );
+  });
+  expect(text()).toContain('Chỉnh sửa bài viết');
+  expect(field('Tiêu đề *').props.value).toBe('Bài viết chờ duyệt');
+});
