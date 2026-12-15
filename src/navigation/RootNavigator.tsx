@@ -29,9 +29,10 @@ import {
 } from '../screens/auth/AuthScreens';
 import {
   CategoriesScreen,
-  CreatePostScreen,
   HomeScreen,
 } from '../screens/HomeScreen';
+import { CreatePostScreen } from '../screens/CreatePostScreen';
+import { EditPostScreen } from '../screens/EditPostScreen';
 import { NotificationsScreen } from '../screens/NotificationsScreen';
 import {
   ChangePasswordScreen,
@@ -185,6 +186,7 @@ export function RootNavigator() {
           <>
             <Root.Screen name="Main" component={MainTabs} />
             <Root.Screen name="EditProfile" component={EditProfileScreen} />
+            <Root.Screen name="EditPost" component={EditPostScreen} />
             <Root.Screen
               name="ChangePassword"
               component={ChangePasswordScreen}

@@ -1,5 +1,20 @@
 # Blog Mobile
 
+## TV3 Mock Mode (đang triển khai)
+
+`src/api/config.ts` đặt `APP_DATA_MODE = 'mock'` theo mặc định. iOS Simulator kết nối Mock API tại `http://localhost:4000/api`; `ios/AppBlog/Info.plist` đã cho phép kết nối mạng cục bộ. Chạy backend trong terminal riêng trước khi mở ứng dụng:
+
+```sh
+npm ci
+npm run mock:start
+```
+
+Tài khoản demo: `user@demo.local` / `Demo123!` (User) và `admin@demo.local` / `Demo123!` (Admin). Đây chỉ là tài khoản của Mock Backend. Backend giữ dữ liệu trong bộ nhớ; khởi động lại tiến trình sẽ reset seed. Admin cũng có thể gọi `POST /api/mock/reset` với mock access token để reset và thu hồi toàn bộ phiên demo.
+
+Mock Backend cung cấp auth, reset, Categories và Posts API. Comments, Admin Reports và Socket.IO sẽ được thêm ở các module tiếp theo; route chưa có trả `404`. `npm run mock:test` chạy integration test của backend.
+
+Chuyển về production bằng cách đổi `APP_DATA_MODE` trong `src/api/config.ts` thành `'production'` và build lại app. Mock API contract được ghi trong `mock-backend/CONTRACT.md`; nó **không** được coi là response đã xác minh của backend production. Với thiết bị iOS thật, `localhost` chỉ chính thiết bị đó; cần đổi `MOCK_API_URL` sang địa chỉ IP của máy chạy backend và cấu hình truy cập mạng phù hợp.
+
 Ứng dụng React Native CLI và TypeScript cho hệ thống Blog. Bản này triển khai phần việc của thành viên 1 và khung điều hướng để tích hợp các phần còn lại.
 
 ## Chạy trên Android
