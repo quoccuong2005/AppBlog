@@ -2,9 +2,11 @@
 
 Ngày cập nhật: 2026-12-15  
 Repository: `AppBlog` (`/Users/nguyentrongtruong/Documents/AppBlog`)  
-Branch: `fix/tv3-production-compatibility`  
-Base HEAD commit: `1e9f376`  
-Production API: `https://blogbackend-weld.vercel.app/api`
+- Branch: `fix/tv3-production-compatibility`
+- Base branch: `main` (`origin/main` @ `5aa843a`)
+- Latest code checkpoint: `9e34c8d` (`9e34c8d1beb8190913bccc91740d9315d377e2ed`)
+- Historical baseline commit: `1e9f376`
+- Production API: `https://blogbackend-weld.vercel.app/api`
 
 ---
 
@@ -75,6 +77,7 @@ Production API: `https://blogbackend-weld.vercel.app/api`
 
 ## F. Automated Test & Build Results
 
+### Kết quả kiểm thử lịch sử (baseline trước Edit Detail API & Retry Fix)
 - `npx tsc --noEmit`: **PASS** (0 lỗi)
 - `npm run lint`: **PASS** (0 lỗi)
 - `npx jest --watchman=false`: **PASS** (**6/6 suites, 56/56 tests**)
@@ -82,17 +85,26 @@ Production API: `https://blogbackend-weld.vercel.app/api`
 - `git diff --check`: **PASS** (0 lỗi)
 - iOS Debug Build (`xcodebuild` cho `iPhone 16 Pro`): **BUILD SUCCEEDED**
 
+### Kết quả kiểm thử mới nhất (tại code checkpoint `9e34c8d`)
+- `npx tsc --noEmit`: **PASS** (0 lỗi)
+- `npm run lint`: **PASS** (0 lỗi)
+- `npx jest --watchman=false`: **PASS** (**6/6 suites, 59/59 tests**)
+- `npm run mock:test`: **PASS** (**18/18 tests**)
+- `git diff --check`: **PASS** (0 lỗi)
+- iOS Debug Build (`xcodebuild` cho `iPhone 16 Pro`): **BUILD SUCCEEDED**
+- iOS Simulator Manual Acceptance: Người dùng đã xác nhận nghiệm thu **8/8 bước Module 5** trên `iPhone 16 Pro` Simulator.
+
 ---
 
-## G. Final Verdict
+## G. Final Verdict (tại checkpoint `9e34c8d`)
 
 | Module | Trạng thái | Ghi chú |
 |---|---|---|
-| **Module 1 – Models & Adapters** | **PASS** | Khớp cả Production (`PostSummary`, `PostMutationResult`, `post_count`/`comment_count` string) và Mock Backend. |
-| **Module 2 – Categories** | **PARTIAL** | `GET /categories` **PASS** trên Production & Simulator; `POST /categories` chưa chạy mutation trực tiếp trên Production. |
-| **Module 3 – Create Post** | **PASS** (HTTP + Unit) / **Manual UI pending** | `POST /posts` (`201`) + persistence qua re-login đã **PASS**; cần bấm thử lại trên bản build mới ở Simulator. |
-| **Module 4 – Edit Post** | **PASS** (HTTP + Unit) / **Manual UI pending** | `PATCH /posts/:id` (`200`) + persistence qua re-login đã **PASS**; cần bấm thử lại trên bản build mới ở Simulator. |
-| **Module 5 – My Posts** | **PASS** (HTTP + Unit) / **Manual UI pending** | `GET /users/me/posts` (`200`, 5 filters) + pagination/persistence đã **PASS**; cần bấm thử lại trên bản build mới ở Simulator. |
+| **Module 1 – Models & Adapters** | **PASS** | Khớp cả Production (`PostSummary`, `PostDetail`, `PostMutationResult`, `post_count`/`comment_count` string) và Mock Backend. |
+| **Module 2 – Categories** | **PARTIAL** | `GET /categories` **PASS** trên Production & Simulator; `POST /categories` **chưa kiểm chứng mutation thật trên Production** (mới test trên Mock Backend & unit test). |
+| **Module 3 – Create Post** | **PASS** | `POST /posts` (`201`) + persistence qua re-login đã kiểm chứng trên Production; UI Simulator đã nghiệm thu. |
+| **Module 4 – Edit Post** | **PASS** | `GET /users/me/posts/{postId}` + `PATCH /posts/:id` (`200`) + persistence qua re-login đã kiểm chứng trên Production; UI Simulator đã nghiệm thu. |
+| **Module 5 – My Posts** | **PASS** | `GET /users/me/posts` (`200`, 5 filters) + contextual retry fix + 8/8 bước UI Simulator đã nghiệm thu. |
 
 ---
 
