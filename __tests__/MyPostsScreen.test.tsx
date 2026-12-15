@@ -412,3 +412,32 @@ test('prevents slow stale filter response from overwriting faster new filter res
   expect(text()).toContain('Bài bị từ chối');
   expect(text()).not.toContain('Bài chờ duyệt');
 });
+
+test('retries page 1 when pull-to-refresh fails even if hasNext is false, preserving existing items', async () => {
+  const spy = jest
+    .spyOn(postApi, 'myPosts')
+    .mockResolvedValueOnce(makePage([pendingPost], false))
+    .mockRejectedValueOnce(new Error('Lỗi làm mới danh sách'))
+    .mockResolvedValueOnce(makePage([approvedPost], false));
+
+  await renderMyPosts();
+  const flatList = tree.root.findByType(FlatList);
+  expect(flatList.props.data).toHaveLength(1);
+  expect(text()).toContain('Bài chờ duyệt');
+
+  await ReactTestRenderer.act(async () =>
+    flatList.props.refreshControl.props.onRefresh(),
+  );
+  expect(text()).toContain('Lỗi làm mới danh sách');
+  expect(flatList.props.data).toHaveLength(1);
+  expect(text()).toContain('Bài chờ duyệt');
+
+  const retryRefresh = tree.root
+    .findAllByType(Button)
+    .find(node => node.props.label === 'Thử lại')!;
+  await ReactTestRenderer.act(async () => retryRefresh.props.onPress());
+
+  expect(spy).toHaveBeenNthCalledWith(3, 1, 20, undefined, expect.any(AbortSignal));
+  expect(text()).toContain('Bài đã duyệt');
+  expect(text()).not.toContain('Lỗi làm mới danh sách');
+});

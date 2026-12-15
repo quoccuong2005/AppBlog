@@ -109,3 +109,15 @@ Production API: `https://blogbackend-weld.vercel.app/api`
   3. `PATCH /api/posts/7` sửa `content` nhiều đoạn → `POST /auth/logout` → `POST /auth/login` lại → `GET /api/users/me/posts/7` (`200`) xác nhận `title` mới và `content` mới vẫn tồn tại.
 - **File đã sửa thêm**: `src/api/content.models.ts`, `src/api/post.api.ts`, `src/screens/EditPostScreen.tsx`, `mock-backend/routes/content.js`, `__tests__/EditPostScreen.test.tsx`, `__tests__/MyPostsScreen.test.tsx`, `__tests__/content-api.test.ts`.
 - **Regression Tests & Build mới nhất**: `tsc` (0 lỗi), `eslint` (0 lỗi), `jest` (**6/6 suites, 58/58 tests**), `mock:test` (**18/18 tests**), `git diff --check` (0 lỗi), iOS Debug Build (**BUILD SUCCEEDED**, đã cài lên `iPhone 16 Pro` Simulator).
+
+---
+
+## I. Final Fix PR #5 — Retry theo ngữ cảnh trong `usePagedList` & `MyPostsScreen`
+
+- **Merge `origin/main`**: Đã merge `origin/main` (`5aa843a`, sau khi PR #2 và #3 được merge) vào `fix/tv3-production-compatibility` không xung đột; giữ nguyên `APP_DATA_MODE = 'production'` và Keychain isolation (`com.appblog.session.production`).
+- **Lỗi đã sửa**: Khi pull-to-refresh thất bại trong lúc `items.length > 0`, `MyPostsScreen` trước đây hiển thị nút `"Thử tải thêm"` gọi `retryMore` (`fetchPage('more')`), khiến retry bị bỏ qua khi `hasNext = false` hoặc gọi nhầm trang 2 thay vì trang 1.
+- **Giải pháp**:
+  - [usePagedList.ts](file:///Users/nguyentrongtruong/Documents/AppBlog/src/hooks/usePagedList.ts): theo dõi `failedMode` (`'loading' | 'refreshing' | 'more' | null`) và cung cấp `retry()` gọi `fetchPage(failedMode ?? 'loading')`.
+  - [MyPostsScreen.tsx](file:///Users/nguyentrongtruong/Documents/AppBlog/src/screens/MyPostsScreen.tsx): hiển thị lỗi refresh + nút `"Thử lại"` ở `ListHeaderComponent` (retry trang 1, giữ nguyên danh sách đang có), lỗi initial load ở `ListEmptyComponent` (retry trang 1), và lỗi load-more + `"Thử tải thêm"` ở `ListFooterComponent` (retry trang kế tiếp).
+  - Không ảnh hưởng `NotificationsScreen` và `AdminUsersScreen` (các màn hình khác dùng `usePagedList`).
+- **Regression tests**: Bổ sung test trong [MyPostsScreen.test.tsx](file:///Users/nguyentrongtruong/Documents/AppBlog/__tests__/MyPostsScreen.test.tsx) cho trường hợp pull-to-refresh thất bại khi `hasNext = false`.

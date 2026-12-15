@@ -196,6 +196,20 @@ export function MyPostsScreen() {
             onRefresh={list.reload}
           />
         }
+        ListHeaderComponent={
+          list.error &&
+          list.items.length > 0 &&
+          list.failedMode === 'refreshing' ? (
+            <View style={styles.headerError}>
+              <Notice message={list.error} />
+              <Button
+                label="Thử lại"
+                variant="secondary"
+                onPress={list.retry}
+              />
+            </View>
+          ) : undefined
+        }
         ListEmptyComponent={
           list.mode === 'loading' ? (
             <View style={styles.center}>
@@ -207,7 +221,7 @@ export function MyPostsScreen() {
           ) : list.error ? (
             <View style={styles.center}>
               <Notice message={list.error} />
-              <Button label="Thử lại" variant="secondary" onPress={list.reload} />
+              <Button label="Thử lại" variant="secondary" onPress={list.retry} />
             </View>
           ) : (
             <EmptyState
@@ -224,13 +238,15 @@ export function MyPostsScreen() {
               color={colors.accent}
               style={styles.footer}
             />
-          ) : list.error && list.items.length > 0 ? (
+          ) : list.error &&
+            list.items.length > 0 &&
+            list.failedMode === 'more' ? (
             <View style={styles.footerError}>
               <Notice message={list.error} />
               <Button
                 label="Thử tải thêm"
                 variant="secondary"
-                onPress={list.retryMore}
+                onPress={list.retry}
               />
             </View>
           ) : undefined
@@ -321,6 +337,10 @@ const styles = StyleSheet.create({
   },
   footer: {
     paddingVertical: 16,
+  },
+  headerError: {
+    paddingBottom: 12,
+    gap: 10,
   },
   footerError: {
     paddingVertical: 12,
