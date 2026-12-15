@@ -1,5 +1,7 @@
 import React from 'react';
 import { KeyboardAvoidingView, Text } from 'react-native';
+import { NavigationContainer } from '@react-navigation/native';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import ReactTestRenderer from 'react-test-renderer';
 import { AxiosError } from 'axios';
 import { categoryApi } from '../src/api/category.api';
@@ -31,9 +33,22 @@ function text() {
   return screen.root.findAllByType(Text).map(node => node.props.children).join(' ');
 }
 
+const Stack = createNativeStackNavigator();
+
+function MyPostsStub() {
+  return <Text>MyPostsStub</Text>;
+}
+
 async function render() {
   await ReactTestRenderer.act(async () => {
-    screen = ReactTestRenderer.create(<CreatePostScreen />);
+    screen = ReactTestRenderer.create(
+      <NavigationContainer>
+        <Stack.Navigator screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="Create" component={CreatePostScreen} />
+          <Stack.Screen name="MyPosts" component={MyPostsStub} />
+        </Stack.Navigator>
+      </NavigationContainer>,
+    );
   });
 }
 
@@ -117,7 +132,7 @@ test('creates a category, adds it to options and selects it', async () => {
   expect(field('Tên danh mục mới')).toBeUndefined();
 });
 
-test('shows duplicate category error without inserting a local category', async () => {
+test('shows duplicate category error without inserting a local category and auto-selects existing', async () => {
   jest.mocked(categoryApi.create).mockRejectedValueOnce(
     Object.assign(new AxiosError('Conflict'), { response: { status: 409 } }),
   );
@@ -127,8 +142,36 @@ test('shows duplicate category error without inserting a local category', async 
   await change('Tên danh mục mới', 'Technology');
   await press('Lưu danh mục');
   expect(text()).toContain('Danh mục này đã tồn tại');
-  expect(screen.root.findAllByProps({ accessibilityLabel: 'Chọn danh mục Technology' })
-    .filter(node => typeof node.props.onPress === 'function')).toHaveLength(1);
+  const techOptions = screen.root.findAllByProps({ accessibilityLabel: 'Chọn danh mục Technology' })
+    .filter(node => typeof node.props.onPress === 'function');
+  expect(techOptions).toHaveLength(1);
+  expect(techOptions[0].props.accessibilityState.selected).toBe(true);
+});
+
+test('reloads and auto-selects remote category on 409 when missing from local state', async () => {
+  const remoteCat: Category = { id: 7, name: 'AI', slug: 'ai', description: null, post_count: 1 };
+  jest.mocked(categoryApi.list)
+    .mockResolvedValueOnce([category])
+    .mockResolvedValueOnce([category, remoteCat]);
+  jest.mocked(categoryApi.create).mockRejectedValueOnce(
+    Object.assign(new AxiosError('Conflict'), { response: { status: 409 } }),
+  );
+  await render();
+  const toggle = screen.root.findAllByType(TextButton).find(node => node.props.label === 'Tạo mới');
+  await ReactTestRenderer.act(async () => toggle?.props.onPress());
+  await change('Tên danh mục mới', 'ai');
+  await press('Lưu danh mục');
+  expect(categoryApi.list).toHaveBeenCalledTimes(2);
+  const aiOption = screen.root.findAllByProps({ accessibilityLabel: 'Chọn danh mục AI' })[0];
+  expect(aiOption.props.accessibilityState.selected).toBe(true);
+  await change('Tiêu đề *', 'Bài AI');
+  await change('Nội dung *', 'Nội dung AI');
+  await press('Gửi bài chờ duyệt');
+  expect(postApi.create).toHaveBeenCalledWith({
+    title: 'Bài AI',
+    content: 'Nội dung AI',
+    category_id: 7,
+  });
 });
 
 test('shows backend failure and preserves the draft', async () => {

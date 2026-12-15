@@ -42,6 +42,9 @@ export function EditPostScreen({ route, navigation }: Props) {
     const wasRejected = currentPost.status === 'rejected';
     const updated = await postApi.update(currentPost.id, payload);
     setCurrentPost(updated);
+    if (navigation.canGoBack?.()) {
+      navigation.goBack();
+    }
     return wasRejected
       ? `Bài viết “${updated.title}” đã được gửi duyệt lại.`
       : `Đã lưu thay đổi cho bài viết “${updated.title}”.`;

@@ -83,5 +83,6 @@ export function usePagedList<T extends { id: EntityId }>(
         fetchPage('more');
       }
     },
+    retryMore: () => fetchPage('more'),
   };
 }
