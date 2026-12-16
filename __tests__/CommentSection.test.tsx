@@ -10,7 +10,7 @@ import {useAuth} from '../src/auth/AuthContext';
 jest.mock('../src/hooks/useComments', () => ({useComments: jest.fn()}));
 jest.mock('../src/auth/AuthContext', () => ({useAuth: jest.fn()}));
 const sample = {id:1,postId:9,parentId:null,authorId:7,authorName:'Author',authorAvatar:null,content:'Hi',createdAt:null,updatedAt:null,hidden:false,replies:[{id:2,postId:9,parentId:1,authorId:8,authorName:'Reply',authorAvatar:null,content:'Hello',createdAt:null,updatedAt:null,hidden:false,replies:[]}]};
-const state = () => ({items:[sample],total:2,mode:'ready',error:'',busy:false,refresh:jest.fn(),retry:jest.fn(),loadMore:jest.fn(),hasNext:false,create:jest.fn().mockResolvedValue(true),edit:jest.fn().mockResolvedValue(true),remove:jest.fn().mockResolvedValue(true),toggleHide:jest.fn().mockResolvedValue(true),report:jest.fn().mockResolvedValue(true)});
+const state = () => ({items:[sample],total:2,hasLoaded:true,mode:'ready',error:'',busy:false,refresh:jest.fn(),retry:jest.fn(),loadMore:jest.fn(),hasNext:false,create:jest.fn().mockResolvedValue(true),edit:jest.fn().mockResolvedValue(true),remove:jest.fn().mockResolvedValue(true),toggleHide:jest.fn().mockResolvedValue(true),report:jest.fn().mockResolvedValue(true)});
 let comments = state();
 beforeEach(() => {comments=state();jest.mocked(useComments).mockImplementation(() => comments as unknown as ReturnType<typeof useComments>);jest.mocked(useAuth).mockReturnValue({state:{status:'signedIn',user:{id:7,name:'Author',email:'a@test',role:'user'}}} as ReturnType<typeof useAuth>);});
 afterEach(() => jest.clearAllMocks());
@@ -61,4 +61,21 @@ test('report remains open and does not claim success when mutation is locked', a
  expect(alert).not.toHaveBeenCalled();
  await ReactTestRenderer.act(async () => screen.unmount());
  alert.mockRestore();
+});
+
+test('shows no fabricated count until Comments GET succeeds', async () => {
+ comments.hasLoaded = false;
+ comments.total = 0;
+ comments.mode = 'initial';
+ const onCountChange = jest.fn();
+ let screen!: ReactTestRenderer.ReactTestRenderer;
+ await ReactTestRenderer.act(async () => {screen=ReactTestRenderer.create(<CommentSection postId={9} commentLocked={false} onCountChange={onCountChange}/>);});
+ expect(screen.root.findAllByProps({accessibilityRole:'header'}).map(item=>item.props.children)).toContain('Bình luận');
+ expect(onCountChange).not.toHaveBeenCalled();
+ comments.hasLoaded = true;
+ comments.mode = 'ready';
+ await ReactTestRenderer.act(async () => {screen.update(<CommentSection postId={9} commentLocked={false} onCountChange={onCountChange}/>);});
+ expect(screen.root.findAllByProps({accessibilityRole:'header'}).map(item=>item.props.children)).toContain('Bình luận (0)');
+ expect(onCountChange).toHaveBeenCalledWith(0);
+ await ReactTestRenderer.act(async () => screen.unmount());
 });

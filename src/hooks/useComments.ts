@@ -10,6 +10,7 @@ export function useComments(postId: number) {
   const [items, setItems] = useState<Comment[]>([]);
   const [loadedPostId, setLoadedPostId] = useState(postId);
   const [total, setTotal] = useState(0);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [mode, setMode] = useState<Mode>('initial');
   const [error, setError] = useState('');
   const [failedPage, setFailedPage] = useState<number | null>(null);
@@ -40,6 +41,7 @@ export function useComments(postId: number) {
       const result = await commentApi.list(postId, page, LIMIT, request.signal);
       if (!mounted.current || request.signal.aborted || version !== generation.current || postRef.current !== postId) return;
       cursor.current = {page, hasNext: result.hasNext};
+      if (page === 1) setHasLoaded(true);
       setTotal(result.total);
       setItems(previous => dedupeComments(page === 1 ? result.items : [...previous, ...result.items]));
     } catch (failure) {
@@ -60,6 +62,7 @@ export function useComments(postId: number) {
     setLoadedPostId(postId);
     setItems([]);
     setTotal(0);
+    setHasLoaded(false);
     cursor.current = {page: 0, hasNext: false};
     load(1, 'initial');
     return () => {
@@ -91,6 +94,7 @@ export function useComments(postId: number) {
   return {
     items: loadedPostId === postId ? items : [],
     total: loadedPostId === postId ? total : 0,
+    hasLoaded: loadedPostId === postId && hasLoaded,
     mode: loadedPostId === postId ? mode : 'initial',
     error: loadedPostId === postId ? error : '',
     busy,

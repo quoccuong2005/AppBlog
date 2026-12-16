@@ -25,7 +25,7 @@ export function CommentSection({postId, commentLocked, refreshKey = 0, onCountCh
 
   const refreshComments = comments.refresh;
   useEffect(() => { if (refreshKey > 0) refreshComments(); }, [refreshKey, refreshComments]); // parent pull-to-refresh
-  useEffect(() => { if (comments.mode === 'ready' && !comments.error) onCountChange?.(comments.total); }, [comments.total, comments.mode, comments.error, onCountChange]);
+  useEffect(() => { if (comments.hasLoaded && comments.mode === 'ready' && !comments.error) onCountChange?.(comments.total); }, [comments.total, comments.hasLoaded, comments.mode, comments.error, onCountChange]);
   useEffect(() => { setDraft(''); setTarget(null); setEditing(null); setActionError(''); }, [postId]);
 
   const clearMode = () => { setTarget(null); setEditing(null); setDraft(''); };
@@ -50,7 +50,7 @@ export function CommentSection({postId, commentLocked, refreshKey = 0, onCountCh
   ]);
 
   return <View style={styles.section}>
-    <Text accessibilityRole="header" style={type.heading}>Bình luận ({comments.total})</Text>
+    <Text accessibilityRole="header" style={type.heading}>{comments.hasLoaded ? `Bình luận (${comments.total})` : 'Bình luận'}</Text>
     {comments.mode === 'initial' && <ActivityIndicator accessibilityLabel="Đang tải bình luận" color={colors.accent} />}
     {comments.error && <View><Text style={styles.error}>{comments.error}</Text><TextButton label="Thử lại bình luận" onPress={comments.retry} /></View>}
     {comments.mode !== 'initial' && comments.items.length === 0 && !comments.error && <Text style={type.muted}>Chưa có bình luận.</Text>}

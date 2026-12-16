@@ -60,7 +60,7 @@ test('list gửi sort, slug danh mục, từ khoá đã cắt khoảng trắng',
   expect(page.items[0]).toMatchObject({
     id: 7,
     view_count: 12,
-    comment_count: 0,
+    comment_count: null,
     likes_count: 3,
     is_pinned: true,
     category_id: 2,
@@ -78,6 +78,16 @@ test('list bỏ category và search khi chọn "Tất cả" và ô tìm kiếm r
 test('list báo lỗi khi server không trả mảng posts', async () => {
   api.get.mockResolvedValue({ data: { message: 'oops' } });
   await expect(feedApi.list({})).rejects.toThrow('không hợp lệ');
+});
+
+test('parseFeedPost: thiếu comment_count thì là null (không hiển thị 0 sai)', () => {
+  const withoutCount: Record<string, unknown> = { ...rawPost };
+  delete withoutCount.comment_count;
+  expect(parseFeedPost(withoutCount).comment_count).toBeNull();
+  expect(parseFeedPost({ ...rawPost, comment_count: 0 }).comment_count).toBe(0);
+  expect(parseFeedPost({ ...rawPost, comment_count: '4' }).comment_count).toBe(
+    4,
+  );
 });
 
 test('parseFeedPost từ chối bài thiếu slug', () => {
