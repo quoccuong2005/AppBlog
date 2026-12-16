@@ -299,6 +299,7 @@ export function PostDetailScreen({
   }
 
   const author = post.author_name ?? 'Ẩn danh';
+  const authorId = post.author_id;
   const contentWidth =
     Math.min(width, spacing.pageMaxWidth) - spacing.gutter * 2;
 
@@ -357,7 +358,19 @@ export function PostDetailScreen({
           {post.title}
         </Text>
 
-        <View style={shared.row}>
+        <Pressable
+          accessibilityRole={authorId === null ? undefined : 'link'}
+          accessibilityLabel={
+            authorId === null ? undefined : `Xem hồ sơ ${author}`
+          }
+          disabled={authorId === null}
+          onPress={() => {
+            if (authorId !== null) {
+              navigation.push('AuthorProfile', { userId: authorId });
+            }
+          }}
+          style={({ pressed }) => [shared.row, pressed && styles.authorPressed]}
+        >
           <Avatar name={author} uri={post.author_avatar} size={40} />
           <View style={shared.grow}>
             <Text style={type.label}>{author}</Text>
@@ -366,7 +379,10 @@ export function PostDetailScreen({
               lượt xem
             </Text>
           </View>
-        </View>
+          {authorId !== null && (
+            <Icon name="chevron-right" size={18} color={colors.muted} />
+          )}
+        </Pressable>
 
         <RenderHtml
           contentWidth={contentWidth}
@@ -480,6 +496,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   scroll: { paddingHorizontal: spacing.gutter, paddingBottom: 28, gap: 16 },
+  authorPressed: { opacity: 0.7 },
   cover: { width: '100%', aspectRatio: 16 / 9, borderRadius: 20 },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   badge: {

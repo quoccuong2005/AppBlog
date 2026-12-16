@@ -15,6 +15,7 @@ export interface FeedPost {
   category_id: number | null;
   category_name: string | null;
   category_slug: string | null;
+  author_id: number | null;
   author_name: string | null;
   author_avatar: string | null;
   author_bio: string | null;
@@ -91,6 +92,7 @@ export function parseFeedPost(value: unknown): FeedPost {
     category_id: positiveId(post.category_id),
     category_name: text(post.category_name),
     category_slug: text(post.category_slug),
+    author_id: positiveId(post.author_id) ?? positiveId(post.user_id),
     author_name: text(post.author_name) ?? text(post.author_username),
     author_avatar: text(post.author_avatar),
     author_bio: text(post.author_bio),
