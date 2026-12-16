@@ -99,7 +99,9 @@ export function parseFeedPost(value: unknown): FeedPost {
     author_bio: text(post.author_bio),
     view_count: count(post.view_count),
     comment_count:
-      post.comment_count === undefined ? null : count(post.comment_count),
+      post.comment_count === undefined || post.comment_count === null
+        ? null
+        : count(post.comment_count),
     likes_count: count(post.likes_count ?? post.like_count),
     is_liked: isTrue(post.is_liked),
     is_pinned: isTrue(post.is_pinned),

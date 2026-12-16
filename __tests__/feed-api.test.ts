@@ -60,7 +60,7 @@ test('list gửi sort, slug danh mục, từ khoá đã cắt khoảng trắng',
   expect(page.items[0]).toMatchObject({
     id: 7,
     view_count: 12,
-    comment_count: 0,
+    comment_count: null,
     likes_count: 3,
     is_pinned: true,
     category_id: 2,
@@ -84,6 +84,7 @@ test('parseFeedPost: thiếu comment_count thì là null (không hiển thị 0 
   const withoutCount: Record<string, unknown> = { ...rawPost };
   delete withoutCount.comment_count;
   expect(parseFeedPost(withoutCount).comment_count).toBeNull();
+  expect(parseFeedPost({ ...rawPost, comment_count: 0 }).comment_count).toBe(0);
   expect(parseFeedPost({ ...rawPost, comment_count: '4' }).comment_count).toBe(
     4,
   );
