@@ -7,7 +7,9 @@ import type { AdminStackParams, MainTabParams, RootStackParams } from './types';
 
 export type FeedRootParams = {
   /** fallbackPost: dữ liệu từ màn kiểm duyệt khi bài chưa công khai (API công khai trả 404). */
-  PostDetail: { slug: string; fallbackPost?: FeedPost };
+  PostDetail:
+    | { slug: string; fallbackPost?: FeedPost; postId?: never }
+    | { postId: number; slug?: never; fallbackPost?: never };
   CategoryPosts: { category: CategoryRef };
   Search: undefined;
 };

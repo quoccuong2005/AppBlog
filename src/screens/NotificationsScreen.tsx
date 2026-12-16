@@ -1,4 +1,5 @@
-import React from 'react';
+import { useIsFocused, useNavigation } from '@react-navigation/native';
+import React, { useEffect, useRef } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -20,6 +21,7 @@ import {
 } from '../components/ui';
 import { usePagedList } from '../hooks/usePagedList';
 import { useSubmission } from '../hooks/useSubmission';
+import type { FeedTabProps } from '../navigation/feedTypes';
 import { colors, type } from '../theme';
 
 const listNotifications = (
@@ -39,12 +41,54 @@ function notificationDate(value?: string) {
     : date.toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
 }
 
-export function NotificationsScreen() {
+function approvedPostId(notification: Notification) {
+  if (notification.type !== 'post_approved') {
+    return undefined;
+  }
+  const id = notification.ref_id;
+  const postId = typeof id === 'string' && /^\d+$/.test(id) ? Number(id) : id;
+  return typeof postId === 'number' &&
+    Number.isSafeInteger(postId) &&
+    postId > 0
+    ? postId
+    : undefined;
+}
+
+type NotificationsScreenProps = {
+  unread: number;
+  onRead: () => void;
+};
+
+export function NotificationsScreen({
+  unread,
+  onRead,
+}: NotificationsScreenProps) {
   const list = usePagedList(listNotifications);
   const mutation = useSubmission();
-  const unread = list.items.filter(item => !isTrue(item.is_read)).length;
+  const navigation =
+    useNavigation<FeedTabProps<'Notifications'>['navigation']>();
+  const isFocused = useIsFocused();
+  const lastVisibleUnread = useRef(unread);
+  const { reload } = list;
+  const loadedUnread = list.items.filter(item => !isTrue(item.is_read)).length;
 
-  function markRead(notification: Notification) {
+  useEffect(() => {
+    if (isFocused) {
+      const previousUnread = lastVisibleUnread.current;
+      lastVisibleUnread.current = unread;
+      if (unread > previousUnread) {
+        reload();
+      }
+    }
+  }, [isFocused, reload, unread]);
+
+  function openNotification(notification: Notification, postId?: number) {
+    if (postId !== undefined) {
+      navigation.navigate('PostDetail', { postId });
+    }
+    if (isTrue(notification.is_read)) {
+      return;
+    }
     mutation.submit(async () => {
       await notificationsApi.read(notification.id);
       list.setItems(items =>
@@ -52,6 +96,7 @@ export function NotificationsScreen() {
           item.id === notification.id ? { ...item, is_read: true } : item,
         ),
       );
+      onRead();
     });
   }
 
@@ -59,6 +104,7 @@ export function NotificationsScreen() {
     mutation.submit(async () => {
       await notificationsApi.readAll();
       list.setItems(items => items.map(item => ({ ...item, is_read: true })));
+      onRead();
     });
   }
 
@@ -89,8 +135,8 @@ export function NotificationsScreen() {
             {list.items.length > 0 && (
               <View style={styles.toolbar}>
                 <Text style={[type.muted, shared.grow]}>
-                  {unread
-                    ? `${unread} chưa đọc trong danh sách`
+                  {loadedUnread
+                    ? `${loadedUnread} chưa đọc trong danh sách`
                     : 'Đã đọc các mục hiển thị'}
                 </Text>
                 <View style={styles.readAction}>
@@ -127,12 +173,18 @@ export function NotificationsScreen() {
         }
         renderItem={({ item }) => {
           const read = isTrue(item.is_read);
+          const postId = approvedPostId(item);
+          const opensPost = postId !== undefined;
           return (
             <Pressable
-              accessibilityRole={read ? undefined : 'button'}
-              accessibilityHint={read ? undefined : 'Đánh dấu đã đọc'}
-              disabled={read || mutation.busy || list.mode !== 'ready'}
-              onPress={() => markRead(item)}
+              accessibilityRole={opensPost || !read ? 'button' : undefined}
+              accessibilityHint={
+                opensPost ? 'Mở bài viết' : read ? undefined : 'Đánh dấu đã đọc'
+              }
+              disabled={
+                (!opensPost && read) || mutation.busy || list.mode !== 'ready'
+              }
+              onPress={() => openNotification(item, postId)}
               style={({ pressed }) => [
                 shared.card,
                 styles.notification,
@@ -157,6 +209,11 @@ export function NotificationsScreen() {
                 )}
               </View>
               {!read && <View style={styles.dot} />}
+              {opensPost && (
+                <View style={styles.postLink}>
+                  <Icon name="chevron-right" size={16} color={colors.muted} />
+                </View>
+              )}
             </Pressable>
           );
         }}
@@ -194,6 +251,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   date: { marginTop: 5 },
+  postLink: { alignSelf: 'center' },
   dot: {
     width: 8,
     height: 8,

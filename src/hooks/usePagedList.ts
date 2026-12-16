@@ -78,13 +78,15 @@ export function usePagedList<T extends { id: EntityId }>(
     };
   }, [fetchPage]);
 
+  const reload = useCallback(() => fetchPage('refreshing'), [fetchPage]);
+
   return {
     items,
     setItems,
     mode,
     error,
     failedMode,
-    reload: () => fetchPage('refreshing'),
+    reload,
     loadMore: () => {
       if (!error) {
         fetchPage('more');

@@ -335,7 +335,11 @@ export function Avatar({
     .join('')
     .toLocaleUpperCase('vi');
   const sizeStyle = { width: size, height: size, borderRadius: size / 2 };
-  if (uri && /^https:\/\//i.test(uri) && uri !== failedImage) {
+  if (
+    uri &&
+    /^(https:\/\/|data:image\/(jpeg|png|webp);base64,)/i.test(uri) &&
+    uri !== failedImage
+  ) {
     return (
       <Image
         source={{ uri }}

@@ -3,7 +3,7 @@ import { apiClient } from './client';
 export interface ProfileFields {
   name: string;
   bio: string;
-  avatar: string;
+  avatar?: string;
 }
 
 export const userApi = {

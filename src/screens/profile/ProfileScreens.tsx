@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Image,
+  Pressable,
   RefreshControl,
   StyleSheet,
   Text,
@@ -12,6 +14,7 @@ import type {
   NativeStackNavigationProp,
   NativeStackScreenProps,
 } from '@react-navigation/native-stack';
+import { launchImageLibrary } from 'react-native-image-picker';
 import { userApi } from '../../api/user.api';
 import { useAuth } from '../../auth/AuthContext';
 import { validateNewPassword } from '../../auth/validation';
@@ -21,6 +24,7 @@ import {
   Button,
   Content,
   Field,
+  Icon,
   Notice,
   Screen,
 } from '../../components/ui';
@@ -145,66 +149,126 @@ export function EditProfileScreen({
   const { state, refreshUser } = useAuth();
   const [name, setName] = useState(state.user?.name ?? '');
   const [bio, setBio] = useState(state.user?.bio ?? '');
-  const [avatar, setAvatar] = useState(state.user?.avatar ?? '');
+  const [newAvatar, setNewAvatar] = useState<string>();
+  const picker = useSubmission();
   const save = useSubmission();
+
+  function chooseAvatar() {
+    picker.submit(async () => {
+      const result = await launchImageLibrary({
+        mediaType: 'photo',
+        selectionLimit: 1,
+        maxWidth: 128,
+        maxHeight: 128,
+        quality: 0.8,
+        assetRepresentationMode: 'compatible',
+        includeBase64: true,
+      });
+      if (result.didCancel) {
+        return;
+      }
+      if (result.errorCode) {
+        throw new Error('Không thể mở thư viện ảnh. Vui lòng thử lại.');
+      }
+
+      const photo = result.assets?.[0];
+      if (!photo?.type || !/^image\/(jpeg|png|webp)$/i.test(photo.type)) {
+        throw new Error('Vui lòng chọn ảnh JPG, PNG hoặc WebP.');
+      }
+      if (!photo.base64 || photo.base64.length > 90_000) {
+        throw new Error('Không thể chuẩn bị ảnh này. Vui lòng chọn ảnh khác.');
+      }
+
+      setNewAvatar(`data:${photo.type};base64,${photo.base64}`);
+    });
+  }
+
+  function saveProfile() {
+    save.submit(async () => {
+      const cleanName = name.trim();
+      if (!cleanName) {
+        throw new Error('Nhập tên hiển thị.');
+      }
+      await userApi.updateProfile({
+        name: cleanName,
+        bio: bio.trim(),
+        ...(newAvatar ? { avatar: newAvatar } : {}),
+      });
+      await refreshUser();
+      navigation.goBack();
+    });
+  }
 
   return (
     <Screen title="Sửa hồ sơ" back={navigation.goBack} bottom>
-      <Content keyboard>
-        <View style={styles.preview}>
-          <Avatar name={name} uri={avatar.trim()} size={70} />
+      <Content keyboard contentContainerStyle={styles.editContent}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Chọn ảnh đại diện"
+          accessibilityHint="Mở thư viện ảnh"
+          accessibilityState={{
+            busy: picker.busy,
+            disabled: picker.busy || save.busy,
+          }}
+          disabled={picker.busy || save.busy}
+          onPress={chooseAvatar}
+          style={({ pressed }) => [
+            styles.avatarPanel,
+            pressed && styles.avatarPanelPressed,
+          ]}
+        >
+          <View style={styles.avatarControl}>
+            <View style={styles.editAvatarRing}>
+              <Avatar
+                name={name}
+                uri={newAvatar ?? state.user?.avatar}
+                size={100}
+              />
+            </View>
+            <View style={styles.cameraBadge}>
+              {picker.busy ? (
+                <ActivityIndicator size="small" color={colors.surface} />
+              ) : (
+                <Icon name="camera" size={20} color={colors.surface} />
+              )}
+            </View>
+          </View>
+          <Text style={type.title}>Ảnh đại diện</Text>
+          <Text style={type.muted}>
+            {newAvatar ? 'Ảnh mới chưa lưu' : 'Chọn ảnh từ thư viện'}
+          </Text>
+        </Pressable>
+        {picker.error && <Notice message={picker.error} />}
+
+        <View style={styles.editForm}>
+          <Field
+            label="Tên hiển thị"
+            icon="user"
+            value={name}
+            onChangeText={setName}
+            editable={!save.busy}
+            autoCapitalize="words"
+          />
+          <Field
+            label="Giới thiệu"
+            placeholder="Viết vài dòng về bạn"
+            multiline
+            value={bio}
+            onChangeText={setBio}
+            editable={!save.busy}
+          />
         </View>
-        <Field
-          label="Tên hiển thị"
-          icon="user"
-          value={name}
-          onChangeText={setName}
-          editable={!save.busy}
-          autoCapitalize="words"
-        />
-        <Field
-          label="Địa chỉ ảnh đại diện"
-          icon="image"
-          placeholder="https://…"
-          value={avatar}
-          onChangeText={setAvatar}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="url"
-          editable={!save.busy}
-        />
-        <Field
-          label="Giới thiệu"
-          placeholder="Viết vài dòng về bạn"
-          multiline
-          value={bio}
-          onChangeText={setBio}
-          editable={!save.busy}
-        />
-        {save.error && <Notice message={save.error} />}
-        <Button
-          label="Lưu hồ sơ"
-          icon="check"
-          busy={save.busy}
-          onPress={() =>
-            save.submit(async () => {
-              const cleanAvatar = avatar.trim();
-              if (!name.trim()) {
-                throw new Error('Nhập tên hiển thị.');
-              }
-              if (cleanAvatar && !/^https:\/\/[^\s/]+/i.test(cleanAvatar)) {
-                throw new Error('Nhập địa chỉ ảnh HTTPS hợp lệ.');
-              }
-              await userApi.updateProfile({
-                name: name.trim(),
-                bio: bio.trim(),
-                avatar: cleanAvatar,
-              });
-              await refreshUser();
-              navigation.goBack();
-            })
-          }
-        />
+
+        <View style={styles.profileActions}>
+          {save.error && <Notice message={save.error} />}
+          <Button
+            label="Lưu hồ sơ"
+            icon="check"
+            busy={save.busy}
+            disabled={picker.busy}
+            onPress={saveProfile}
+          />
+        </View>
       </Content>
     </Screen>
   );
@@ -312,5 +376,44 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   group: { gap: 11 },
-  preview: { alignItems: 'center', paddingVertical: 5 },
+  editContent: { flexGrow: 1, gap: 16 },
+  avatarPanel: {
+    alignItems: 'center',
+    paddingVertical: 21,
+    paddingHorizontal: 16,
+    borderRadius: 26,
+    borderWidth: 1,
+    borderColor: colors.lilac,
+    backgroundColor: colors.violetWash,
+    gap: 4,
+  },
+  avatarPanelPressed: { backgroundColor: colors.lavender },
+  avatarControl: { marginBottom: 8 },
+  editAvatarRing: {
+    padding: 5,
+    borderRadius: 55,
+    backgroundColor: colors.surface,
+  },
+  cameraBadge: {
+    position: 'absolute',
+    right: -4,
+    bottom: -1,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: 3,
+    borderColor: colors.violetWash,
+    backgroundColor: colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  editForm: {
+    padding: 16,
+    gap: 16,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
+  },
+  profileActions: { marginTop: 'auto', gap: 12, paddingTop: 4 },
 });
