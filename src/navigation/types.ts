@@ -20,6 +20,7 @@ export type MainTabParams = {
 export type AdminStackParams = {
   AdminDashboard: undefined;
   AdminUsers: undefined;
+  AdminPostApproval: undefined;
 };
 
 export type RootStackParams = {
@@ -30,4 +31,4 @@ export type RootStackParams = {
   MyPosts: undefined;
   ChangePassword: undefined;
   Admin: NavigatorScreenParams<AdminStackParams> | undefined;
-};
+} & import('./feedTypes').FeedRootParams;

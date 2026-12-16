@@ -139,6 +139,12 @@ export function AdminDashboardScreen({
           icon="users"
           onPress={() => navigation.navigate('AdminUsers')}
         />
+        <MenuRow
+          title="Kiểm duyệt bài viết"
+          detail="Duyệt, từ chối, ẩn hoặc xoá bài viết"
+          icon="check-square"
+          onPress={() => navigation.navigate('AdminPostApproval')}
+        />
       </Content>
     </Screen>
   );

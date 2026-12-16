@@ -3,6 +3,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useAuth } from '../auth/AuthContext';
 import { AdminDashboardScreen } from '../screens/admin/AdminDashboardScreen';
 import { AdminUsersScreen } from '../screens/admin/AdminUsersScreen';
+import { AdminPostApprovalScreen } from '../screens/admin/AdminPostApprovalScreen';
 import { colors } from '../theme';
 import type { AdminStackParams } from './types';
 
@@ -22,6 +23,10 @@ export function AdminNavigator() {
     >
       <Stack.Screen name="AdminDashboard" component={AdminDashboardScreen} />
       <Stack.Screen name="AdminUsers" component={AdminUsersScreen} />
+      <Stack.Screen
+        name="AdminPostApproval"
+        component={AdminPostApprovalScreen}
+      />
     </Stack.Navigator>
   );
 }

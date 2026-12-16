@@ -1,0 +1,181 @@
+// [TV2] Kiểm thử luồng màn hình qua toàn bộ App: Admin duyệt bài, Like (Optimistic UI).
+import React from 'react';
+import { Text } from 'react-native';
+import * as Keychain from 'react-native-keychain';
+import ReactTestRenderer from 'react-test-renderer';
+import Video from 'react-native-video';
+import type { AxiosRequestConfig } from 'axios';
+import App from '../App';
+import { apiClient, endSession } from '../src/api/client';
+import { MenuRow } from '../src/components/MenuRow';
+
+type Renderer = ReactTestRenderer.ReactTestRenderer;
+type Reply = { status?: number; data: unknown };
+type Route = (config: AxiosRequestConfig) => Reply | undefined;
+
+let mounted: Renderer | undefined;
+const calls: string[] = [];
+
+const post = (id: number, extra: Record<string, unknown> = {}) => ({
+  id,
+  title: `Bài ${id}`,
+  slug: `bai-${id}`,
+  content: `<p>Nội dung ${id}</p>`,
+  author_name: 'Tác giả',
+  category_name: 'React',
+  category_slug: 'react',
+  status: 'approved',
+  view_count: 5,
+  likes_count: 2,
+  is_liked: false,
+  created_at: '2026-12-01T00:00:00Z',
+  ...extra,
+});
+
+async function signInAs(role: 'user' | 'admin', route: Route) {
+  jest.mocked(Keychain.getGenericPassword).mockResolvedValueOnce({
+    username: 'session',
+    password: JSON.stringify({ accessToken: 'a', refreshToken: 'r' }),
+    service: 'com.appblog.session',
+    storage: 'keychain',
+  });
+  apiClient.defaults.adapter = async config => {
+    const key = `${config.method?.toUpperCase()} ${config.url}`;
+    calls.push(key);
+    const reply: Reply = (config.url === '/auth/me'
+      ? { data: { user: { id: 1, name: 'Mẫu', email: 'a@b.c', role } } }
+      : route(config)) ?? {
+      data:
+        config.url === '/categories'
+          ? { categories: [] }
+          : { posts: [], total: 0 },
+    };
+    const status = reply.status ?? 200;
+    const response = {
+      data: reply.data,
+      config,
+      headers: {},
+      status,
+      statusText: '',
+    };
+    if (status >= 400) {
+      throw Object.assign(new Error(`HTTP ${status}`), {
+        isAxiosError: true,
+        response,
+        config,
+      });
+    }
+    return response;
+  };
+  let app!: Renderer;
+  await ReactTestRenderer.act(async () => {
+    app = ReactTestRenderer.create(<App />);
+    mounted = app;
+  });
+  await ReactTestRenderer.act(async () =>
+    app.root.findByType(Video).props.onEnd(),
+  );
+  return app;
+}
+
+const texts = (app: Renderer) =>
+  app.root
+    .findAllByType(Text)
+    .map(node => [node.props.children].flat().join(''));
+
+async function pressLabel(app: Renderer, label: string | RegExp) {
+  const target = app.root.findAll(
+    node =>
+      typeof node.props.onPress === 'function' &&
+      typeof node.props.accessibilityLabel === 'string' &&
+      (typeof label === 'string'
+        ? node.props.accessibilityLabel === label
+        : label.test(node.props.accessibilityLabel)),
+  )[0];
+  expect(target).toBeDefined();
+  await ReactTestRenderer.act(async () => target.props.onPress());
+}
+
+async function pressMenu(app: Renderer, title: string) {
+  const row = app.root
+    .findAllByType(MenuRow)
+    .find(node => node.props.title === title);
+  expect(row).toBeDefined();
+  await ReactTestRenderer.act(async () => row?.props.onPress());
+}
+
+beforeEach(() => {
+  calls.length = 0;
+});
+
+afterEach(async () => {
+  await ReactTestRenderer.act(async () => mounted?.unmount());
+  mounted = undefined;
+  await endSession();
+});
+
+test('admin duyệt bài: bài biến mất khỏi danh sách và tổng số giảm', async () => {
+  let pending = [
+    post(1, { status: 'pending' }),
+    post(2, { status: 'pending' }),
+  ];
+  const app = await signInAs('admin', config => {
+    if (config.method === 'get' && config.url === '/admin/posts') {
+      return { data: { posts: pending, total: pending.length } };
+    }
+    if (config.method === 'patch' && config.url === '/admin/posts/1/approve') {
+      pending = pending.filter(p => p.id !== 1);
+      return { data: { message: 'ok' } };
+    }
+    return undefined;
+  });
+
+  await pressLabel(app, /^Cá nhân, tab/);
+  await pressMenu(app, 'Bảng quản trị');
+  await pressMenu(app, 'Kiểm duyệt bài viết');
+  expect(texts(app)).toContain('2 bài viết · Chờ duyệt');
+
+  const approve = app.root.findAll(
+    node =>
+      node.props.accessibilityLabel === 'Duyệt bài' &&
+      typeof node.props.onPress === 'function',
+  )[0];
+  await ReactTestRenderer.act(async () => approve.props.onPress());
+
+  expect(calls).toContain('PATCH /admin/posts/1/approve');
+  expect(texts(app)).toContain('1 bài viết · Chờ duyệt');
+  expect(texts(app)).not.toContain('Bài 1');
+  expect(texts(app)).toContain('Bài 2');
+});
+
+test('like: tăng ngay trên giao diện, hoàn tác khi server lỗi', async () => {
+  let fail = false;
+  const app = await signInAs('user', config => {
+    if (config.method === 'get' && config.url === '/posts') {
+      return { data: { posts: [post(5)], total: 1 } };
+    }
+    if (config.method === 'get' && config.url === '/posts/bai-5') {
+      return { data: { post: post(5) } };
+    }
+    if (config.method === 'post' && config.url === '/posts/5/like') {
+      return fail
+        ? { status: 500, data: { message: 'Lỗi máy chủ' } }
+        : { data: { liked: true } };
+    }
+    return undefined;
+  });
+
+  expect(texts(app)).toContain('Bài 5');
+  await pressLabel(app, 'Bài 5');
+  expect(texts(app)).toContain('2 Thích');
+
+  await pressLabel(app, 'Thích');
+  expect(calls).toContain('POST /posts/5/like');
+  expect(texts(app)).toContain('3 Thích');
+
+  fail = true;
+  const alert = jest.spyOn(require('react-native').Alert, 'alert');
+  await pressLabel(app, 'Bỏ thích');
+  expect(texts(app)).toContain('3 Thích'); // hoàn tác về trạng thái trước
+  expect(alert).toHaveBeenCalledWith('Không thể thích bài viết', 'Lỗi máy chủ');
+});
