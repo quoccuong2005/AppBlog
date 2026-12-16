@@ -20,7 +20,8 @@ export interface FeedPost {
   author_avatar: string | null;
   author_bio: string | null;
   view_count: number;
-  comment_count: number;
+  /** null: server không trả số bình luận (VD: GET /posts/:slug không có trường này). */
+  comment_count: number | null;
   likes_count: number;
   is_liked: boolean;
   is_pinned: boolean;
@@ -97,7 +98,8 @@ export function parseFeedPost(value: unknown): FeedPost {
     author_avatar: text(post.author_avatar),
     author_bio: text(post.author_bio),
     view_count: count(post.view_count),
-    comment_count: count(post.comment_count),
+    comment_count:
+      post.comment_count === undefined ? null : count(post.comment_count),
     likes_count: count(post.likes_count ?? post.like_count),
     is_liked: isTrue(post.is_liked),
     is_pinned: isTrue(post.is_pinned),

@@ -80,6 +80,15 @@ test('list báo lỗi khi server không trả mảng posts', async () => {
   await expect(feedApi.list({})).rejects.toThrow('không hợp lệ');
 });
 
+test('parseFeedPost: thiếu comment_count thì là null (không hiển thị 0 sai)', () => {
+  const withoutCount: Record<string, unknown> = { ...rawPost };
+  delete withoutCount.comment_count;
+  expect(parseFeedPost(withoutCount).comment_count).toBeNull();
+  expect(parseFeedPost({ ...rawPost, comment_count: '4' }).comment_count).toBe(
+    4,
+  );
+});
+
 test('parseFeedPost từ chối bài thiếu slug', () => {
   expect(() => parseFeedPost({ id: 1, title: 'x' })).toThrow();
 });

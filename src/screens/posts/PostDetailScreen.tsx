@@ -409,6 +409,8 @@ export function PostDetailScreen({
           <Text style={type.muted}>
             {post.comment_locked
               ? 'Bình luận đã bị khoá cho bài viết này.'
+              : post.comment_count === null
+              ? 'Bình luận'
               : `${compactNumber(post.comment_count)} bình luận`}
           </Text>
         </View>
