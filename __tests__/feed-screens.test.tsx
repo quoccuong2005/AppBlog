@@ -168,6 +168,9 @@ test('like: tăng ngay trên giao diện, hoàn tác khi server lỗi', async ()
   expect(texts(app)).toContain('Bài 5');
   await pressLabel(app, 'Bài 5');
   expect(texts(app)).toContain('2 Thích');
+  // GET /posts/:slug không trả comment_count -> không được hiện "0 bình luận".
+  expect(texts(app)).toContain('Bình luận');
+  expect(texts(app)).not.toContain('0 bình luận');
 
   await pressLabel(app, 'Thích');
   expect(calls).toContain('POST /posts/5/like');

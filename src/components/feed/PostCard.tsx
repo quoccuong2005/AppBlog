@@ -75,7 +75,9 @@ function PostCardBase({
           <Icon name="eye" size={13} color={colors.soft} />
           <Text style={type.small}>{compactNumber(post.view_count)}</Text>
           <Icon name="message-circle" size={13} color={colors.soft} />
-          <Text style={type.small}>{compactNumber(post.comment_count)}</Text>
+          <Text style={type.small}>
+            {compactNumber(post.comment_count ?? 0)}
+          </Text>
         </View>
       </View>
     </Pressable>
