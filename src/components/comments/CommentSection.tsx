@@ -3,12 +3,26 @@ import {ActivityIndicator, Alert, StyleSheet, Text, View} from 'react-native';
 import type {Comment} from '../../api/comment.models';
 import {errorMessage} from '../../api/client';
 import {useAuth} from '../../auth/AuthContext';
+import {useCommentSocket} from '../../hooks/useCommentSocket';
 import {useComments} from '../../hooks/useComments';
+import type {SocketStatus} from '../../socket/socket.models';
 import {colors, type} from '../../theme';
 import {TextButton} from '../ui';
 import {ReasonSheet} from '../feed/ReasonSheet';
 import {CommentComposer, COMMENT_MAX_LENGTH} from './CommentComposer';
 import {CommentItem} from './CommentItem';
+
+const SOCKET_STATUS_META: Partial<
+  Record<SocketStatus, {label: string; tone: 'muted' | 'ok' | 'warn'}>
+> = {
+  connecting: {label: 'Đang kết nối realtime...', tone: 'muted'},
+  connected: {label: 'Đã kết nối realtime', tone: 'ok'},
+  reconnecting: {label: 'Đang kết nối lại...', tone: 'warn'},
+  unavailable: {
+    label: 'Realtime tạm thời không khả dụng — vẫn có thể sử dụng bình luận.',
+    tone: 'warn',
+  },
+};
 
 export function CommentSection({postId, commentLocked, refreshKey = 0, onCountChange}: {
   postId: number; commentLocked: boolean; refreshKey?: number; onCountChange?: (count: number) => void;
@@ -17,6 +31,14 @@ export function CommentSection({postId, commentLocked, refreshKey = 0, onCountCh
   const viewerId = state.status === 'signedIn' ? state.user.id : null;
   const isAdmin = state.status === 'signedIn' && state.user.role === 'admin';
   const comments = useComments(postId);
+  const socketStatus = useCommentSocket(postId, {
+    onNewComment: comments.handleNewComment,
+    onUpdateComment: comments.handleUpdateComment,
+    onDeleteComment: comments.handleDeleteComment,
+    onShowComment: comments.handleShowComment,
+    onReconnectSync: comments.syncFromRealtime,
+  });
+  const statusMeta = SOCKET_STATUS_META[socketStatus];
   const [draft, setDraft] = useState('');
   const [target, setTarget] = useState<Comment | null>(null);
   const [editing, setEditing] = useState<Comment | null>(null);
@@ -50,7 +72,23 @@ export function CommentSection({postId, commentLocked, refreshKey = 0, onCountCh
   ]);
 
   return <View style={styles.section}>
-    <Text accessibilityRole="header" style={type.heading}>{comments.hasLoaded ? `Bình luận (${comments.total})` : 'Bình luận'}</Text>
+    <View style={styles.headerRow}>
+      <Text accessibilityRole="header" style={type.heading}>{comments.hasLoaded ? `Bình luận (${comments.total})` : 'Bình luận'}</Text>
+      {statusMeta && (
+        <Text
+          accessibilityLabel={`Trạng thái kết nối: ${statusMeta.label}`}
+          style={[
+            type.small,
+            statusMeta.tone === 'ok'
+              ? styles.statusOk
+              : statusMeta.tone === 'warn'
+              ? styles.statusWarn
+              : undefined,
+          ]}>
+          {statusMeta.label}
+        </Text>
+      )}
+    </View>
     {comments.mode === 'initial' && <ActivityIndicator accessibilityLabel="Đang tải bình luận" color={colors.accent} />}
     {comments.error && <View><Text style={styles.error}>{comments.error}</Text><TextButton label="Thử lại bình luận" onPress={comments.retry} /></View>}
     {comments.mode !== 'initial' && comments.items.length === 0 && !comments.error && <Text style={type.muted}>Chưa có bình luận.</Text>}
@@ -75,4 +113,10 @@ export function CommentSection({postId, commentLocked, refreshKey = 0, onCountCh
     }} />
   </View>;
 }
-const styles = StyleSheet.create({section:{gap:12,marginTop:24,paddingBottom:20},error:{color:colors.danger}});
+const styles = StyleSheet.create({
+  section: {gap: 12, marginTop: 24, paddingBottom: 20},
+  headerRow: {gap: 4},
+  statusOk: {color: colors.success},
+  statusWarn: {color: colors.amber},
+  error: {color: colors.danger},
+});

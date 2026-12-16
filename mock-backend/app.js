@@ -4,9 +4,12 @@ const auth = require('./auth');
 const contentRoutes = require('./routes/content');
 const commentRoutes = require('./routes/comments');
 
-function createApp({ delayMs = 300 } = {}) {
+function createApp({ delayMs = 300, emitPostEvent } = {}) {
   const app = express();
   app.use(express.json());
+  if (emitPostEvent) {
+    app.locals.emitPostEvent = emitPostEvent;
+  }
   app.use('/api', (req, res, next) => {
     if (delayMs === 0) return next();
     setTimeout(next, delayMs);
