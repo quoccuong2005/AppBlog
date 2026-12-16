@@ -27,6 +27,7 @@ export type RootStackParams = {
   Auth: NavigatorScreenParams<AuthStackParams> | undefined;
   Main: NavigatorScreenParams<MainTabParams> | undefined;
   EditProfile: undefined;
+  AuthorProfile: { userId: number };
   EditPost: { post: Post };
   MyPosts: undefined;
   ChangePassword: undefined;

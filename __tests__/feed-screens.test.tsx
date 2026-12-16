@@ -6,7 +6,7 @@ import ReactTestRenderer from 'react-test-renderer';
 import Video from 'react-native-video';
 import type { AxiosRequestConfig } from 'axios';
 import App from '../App';
-import { apiClient, endSession } from '../src/api/client';
+import { apiClient, endSession, publicClient } from '../src/api/client';
 import { MenuRow } from '../src/components/MenuRow';
 
 type Renderer = ReactTestRenderer.ReactTestRenderer;
@@ -178,4 +178,57 @@ test('like: tăng ngay trên giao diện, hoàn tác khi server lỗi', async ()
   await pressLabel(app, 'Bỏ thích');
   expect(texts(app)).toContain('3 Thích'); // hoàn tác về trạng thái trước
   expect(alert).toHaveBeenCalledWith('Không thể thích bài viết', 'Lỗi máy chủ');
+});
+
+test.each([
+  {
+    name: 'with a bio',
+    bio: 'Yêu thích phát triển ứng dụng.',
+    expected: 'Yêu thích phát triển ứng dụng.',
+  },
+  { name: 'without a bio', bio: null, expected: 'Chưa có thông tin' },
+  { name: 'with whitespace only', bio: '   ', expected: 'Chưa có thông tin' },
+])('opens the public profile $name', async ({ bio, expected }) => {
+  const originalPublicAdapter = publicClient.defaults.adapter;
+  const authorRequests = jest.fn();
+  const article = post(7, { user_id: '43', author_name: 'YoungTruong' });
+  publicClient.defaults.adapter = async config => {
+    authorRequests(config.url, config.headers.has('Authorization'));
+    return {
+      config,
+      headers: {},
+      status: 200,
+      statusText: 'OK',
+      data: {
+        user: {
+          id: 43,
+          name: 'YoungTruong',
+          bio,
+          email: 'private@example.com',
+        },
+      },
+    };
+  };
+
+  try {
+    const app = await signInAs('user', config => {
+      if (config.url === '/posts') {
+        return { data: { posts: [article], total: 1 } };
+      }
+      if (config.url === '/posts/bai-7') {
+        return { data: { post: article } };
+      }
+      return undefined;
+    });
+
+    await pressLabel(app, 'Bài 7');
+    await pressLabel(app, 'Xem hồ sơ YoungTruong');
+    expect(authorRequests).toHaveBeenCalledWith('/users/43', false);
+    expect(texts(app)).toContain('Hồ sơ tác giả');
+    expect(texts(app)).toContain('Giới thiệu');
+    expect(texts(app)).toContain(expected);
+    expect(texts(app)).not.toContain('private@example.com');
+  } finally {
+    publicClient.defaults.adapter = originalPublicAdapter;
+  }
 });
