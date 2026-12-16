@@ -18,6 +18,9 @@ export function usePagedList<T extends { id: EntityId }>(
   const [items, setItems] = useState<T[]>([]);
   const [mode, setMode] = useState<Mode>('loading');
   const [error, setError] = useState('');
+  const [failedMode, setFailedMode] = useState<Exclude<Mode, 'ready'> | null>(
+    null,
+  );
   const request = useRef<AbortController | null>(null);
   const cursor = useRef({ page: 0, hasNext: false });
 
@@ -32,6 +35,7 @@ export function usePagedList<T extends { id: EntityId }>(
       const page = nextMode === 'more' ? cursor.current.page + 1 : 1;
       setMode(nextMode);
       setError('');
+      setFailedMode(null);
       try {
         const result = await load(page, LIMIT, query, controller.signal);
         if (controller.signal.aborted) {
@@ -51,6 +55,7 @@ export function usePagedList<T extends { id: EntityId }>(
       } catch (failure) {
         if (!controller.signal.aborted) {
           setError(errorMessage(failure));
+          setFailedMode(nextMode);
         }
       } finally {
         if (request.current === controller) {
@@ -65,6 +70,7 @@ export function usePagedList<T extends { id: EntityId }>(
   useEffect(() => {
     cursor.current = { page: 0, hasNext: false };
     setItems([]);
+    setFailedMode(null);
     fetchPage('loading');
     return () => {
       request.current?.abort();
@@ -77,12 +83,14 @@ export function usePagedList<T extends { id: EntityId }>(
     setItems,
     mode,
     error,
+    failedMode,
     reload: () => fetchPage('refreshing'),
     loadMore: () => {
       if (!error) {
         fetchPage('more');
       }
     },
+    retry: () => fetchPage(failedMode ?? 'loading'),
     retryMore: () => fetchPage('more'),
   };
 }

@@ -120,4 +120,13 @@ router.get('/users/me/posts', requireAuth, (req, res) => {
   res.json({ posts: filtered.slice((page - 1) * limit, page * limit), total: filtered.length, page, limit });
 });
 
+router.get('/users/me/posts/:id', requireAuth, (req, res) => {
+  const id = positiveInt(req.params.id);
+  if (!id) return error(res, 400, 'ID bài viết không hợp lệ.');
+  const post = database().posts.find(item => item.id === id);
+  if (!post) return error(res, 404, 'Không tìm thấy bài viết.');
+  if (post.author_id !== req.user.id) return error(res, 403, 'Bạn không sở hữu bài viết này.');
+  res.json({ post });
+});
+
 module.exports = router;

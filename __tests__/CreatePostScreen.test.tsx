@@ -199,3 +199,14 @@ test('locks the submit button while the request is pending', async () => {
   await ReactTestRenderer.act(async () => finish(post));
   expect(button('Gửi bài chờ duyệt').props.busy).toBe(false);
 });
+
+test('syncs to MyPosts without re-sending POST when response parsing fails after mutation', async () => {
+  jest.mocked(postApi.create).mockRejectedValueOnce(new Error('Máy chủ trả về bài viết không hợp lệ.'));
+  await render();
+  await change('Tiêu đề *', 'Bài mới');
+  await change('Nội dung *', 'Nội dung');
+  await choose('Technology');
+  await press('Gửi bài chờ duyệt');
+  expect(postApi.create).toHaveBeenCalledTimes(1);
+  expect(text()).toContain('MyPostsStub');
+});

@@ -260,7 +260,7 @@ test('navigates to EditPost, submits rejected post, returns and refreshes list a
   expect(text()).toContain('Chỉnh sửa bài viết');
   const contentField = tree.root
     .findAllByType(Field)
-    .find(node => node.props.label === 'Nội dung *')!;
+    .find(node => node.props.label === 'Nội dung bài viết *')!;
   await ReactTestRenderer.act(async () =>
     contentField.props.onChangeText('Nội dung đã sửa'),
   );
@@ -411,4 +411,33 @@ test('prevents slow stale filter response from overwriting faster new filter res
   await ReactTestRenderer.act(async () => resolveSlowPending(makePage([pendingPost])));
   expect(text()).toContain('Bài bị từ chối');
   expect(text()).not.toContain('Bài chờ duyệt');
+});
+
+test('retries page 1 when pull-to-refresh fails even if hasNext is false, preserving existing items', async () => {
+  const spy = jest
+    .spyOn(postApi, 'myPosts')
+    .mockResolvedValueOnce(makePage([pendingPost], false))
+    .mockRejectedValueOnce(new Error('Lỗi làm mới danh sách'))
+    .mockResolvedValueOnce(makePage([approvedPost], false));
+
+  await renderMyPosts();
+  const flatList = tree.root.findByType(FlatList);
+  expect(flatList.props.data).toHaveLength(1);
+  expect(text()).toContain('Bài chờ duyệt');
+
+  await ReactTestRenderer.act(async () =>
+    flatList.props.refreshControl.props.onRefresh(),
+  );
+  expect(text()).toContain('Lỗi làm mới danh sách');
+  expect(flatList.props.data).toHaveLength(1);
+  expect(text()).toContain('Bài chờ duyệt');
+
+  const retryRefresh = tree.root
+    .findAllByType(Button)
+    .find(node => node.props.label === 'Thử lại')!;
+  await ReactTestRenderer.act(async () => retryRefresh.props.onPress());
+
+  expect(spy).toHaveBeenNthCalledWith(3, 1, 20, undefined, expect.any(AbortSignal));
+  expect(text()).toContain('Bài đã duyệt');
+  expect(text()).not.toContain('Lỗi làm mới danh sách');
 });

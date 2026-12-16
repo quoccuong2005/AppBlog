@@ -20,9 +20,20 @@ export function CreatePostScreen() {
       category_id: values.category_id,
       ...(values.thumbnail ? { thumbnail: values.thumbnail } : {}),
     };
-    const post = await postApi.create(payload);
-    navigation.navigate('MyPosts');
-    return `Bài viết “${post.title}” đã được gửi và đang chờ duyệt.`;
+    try {
+      const post = await postApi.create(payload);
+      navigation.navigate('MyPosts');
+      return `Bài viết “${post.title}” đã được gửi và đang chờ duyệt.`;
+    } catch (failure) {
+      if (
+        failure instanceof Error &&
+        failure.message === 'Máy chủ trả về bài viết không hợp lệ.'
+      ) {
+        navigation.navigate('MyPosts');
+        return 'Yêu cầu đã được gửi. Đang đồng bộ danh sách bài viết của bạn.';
+      }
+      throw failure;
+    }
   }
 
   return (

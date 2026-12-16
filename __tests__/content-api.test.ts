@@ -131,7 +131,7 @@ test('rejects a malformed post response instead of inventing an ID', async () =>
 });
 
 test('runtime parsers reject malformed fields', () => {
-  expect(() => parseCategory({ ...category, post_count: '1' })).toThrow(
+  expect(() => parseCategory({ ...category, post_count: 'one' })).toThrow(
     'danh mục không hợp lệ',
   );
   expect(() => parseCategory({ ...category, description: undefined })).toThrow(
@@ -145,6 +145,33 @@ test('runtime parsers reject malformed fields', () => {
   );
 });
 
+test('normalizes observed production GET category count from numeric string', async () => {
+  const productionCategory = {
+    id: 1, name: 'Backend', slug: 'backend', description: null,
+    post_count: '1',
+  };
+  apiClient.defaults.adapter = async config =>
+    respond(config, { categories: [productionCategory] });
+  await expect(categoryApi.list()).resolves.toEqual([category]);
+});
+
+test('normalizes numeric string count in a POST category response', async () => {
+  const responseCategory = { ...category, post_count: '0' };
+  apiClient.defaults.adapter = async config =>
+    respond(config, { category: responseCategory }, 201);
+  await expect(categoryApi.create('Backend')).resolves.toEqual({
+    ...category, post_count: 0,
+  });
+});
+
+test.each(['', ' ', '-1', '1.5', 'not-a-number', '9007199254740992'])(
+  'rejects invalid post_count string %j', value => {
+    expect(() => parseCategory({ ...category, post_count: value })).toThrow(
+      'danh mục không hợp lệ',
+    );
+  },
+);
+
 test('allows null thumbnail and hidden status in the mock contract', async () => {
   apiClient.defaults.adapter = async config => {
     requests.push(config);
@@ -154,6 +181,35 @@ test('allows null thumbnail and hidden status in the mock contract', async () =>
     status: 'hidden', thumbnail: null,
   });
   expect(JSON.parse(requests[0].data)).toEqual({ thumbnail: null });
+});
+
+test('normalizes user_id from the observed production public Post response', () => {
+  const productionPost = {
+    id: 3,
+    user_id: 5,
+    category_id: 1,
+    title: 'Tôi đã Đẹp trai như nào',
+    slug: 'toi-da-dep-trai-nhu-nao',
+    content: 'Tôi đã Đẹp trai như nào',
+    thumbnail: 'https://images.unsplash.com/photo-1526374965328-7f61d4dc18c5?auto=format&fit=crop&w=1200&q=80',
+    status: 'approved',
+    is_pinned: false,
+    view_count: 7,
+    comment_locked: false,
+    reject_reason: null,
+    created_at: '2026-12-13T15:40:43.275Z',
+    updated_at: '2026-12-13T15:58:57.194Z',
+    author_name: 'Sex VN',
+    author_avatar: null,
+    author_bio: null,
+    category_name: 'Backend',
+    category_slug: 'backend',
+    likes_count: 0,
+    is_liked: false,
+  };
+  expect(parsePost(productionPost)).toMatchObject({
+    id: 3, author_id: 5, category_id: 1, status: 'approved',
+  });
 });
 
 test('rejects malformed pagination and forwards category cancellation', async () => {
@@ -167,4 +223,103 @@ test('rejects malformed pagination and forwards category cancellation', async ()
   await categoryApi.list(signal);
   expect(requests[0].signal).toBe(signal);
   await expect(postApi.myPosts(1, 20)).rejects.toThrow('phân trang không hợp lệ');
+});
+
+test('parses observed production My Posts, Create Post, Update Post and empty responses', async () => {
+  apiClient.defaults.adapter = async config => {
+    if (config.url === '/users/me/posts' && config.params?.status === 'approved') {
+      return respond(config, { posts: [], total: 0, page: 1, limit: 20 });
+    }
+    if (config.url === '/users/me/posts') {
+      return respond(config, {
+        posts: [
+          {
+            id: 6,
+            title: 'D',
+            slug: 'd',
+            status: 'pending',
+            view_count: 0,
+            is_pinned: false,
+            thumbnail: null,
+            created_at: '2026-12-15T09:45:46.058Z',
+            updated_at: '2026-12-15T09:45:46.058Z',
+            category_name: 'Help',
+            comment_count: '0',
+          },
+        ],
+        total: 1,
+        page: 1,
+        limit: 20,
+      });
+    }
+    if (config.method === 'post' && config.url === '/posts') {
+      return respond(config, {
+        message: 'Bài viết đã được gửi và đang chờ duyệt',
+        post: {
+          id: 7,
+          title: 'TV3 Prod Verification',
+          slug: 'tv3-prod-verification',
+          status: 'pending',
+          created_at: '2026-12-15T09:54:18.349Z',
+        },
+      }, 201);
+    }
+    return respond(config, {
+      message: 'Cập nhật bài viết thành công',
+      post: {
+        id: 7,
+        title: 'TV3 Prod Verification Updated',
+        slug: 'tv3-prod-verification',
+        status: 'pending',
+      },
+    });
+  };
+
+  const myList = await postApi.myPosts(1, 20);
+  expect(myList.hasNext).toBe(false);
+  expect(myList.items[0]).toMatchObject({
+    id: 6,
+    title: 'D',
+    status: 'pending',
+    thumbnail: null,
+    category_name: 'Help',
+    comment_count: 0,
+  });
+
+  const empty = await postApi.myPosts(1, 20, 'approved');
+  expect(empty).toEqual({ items: [], hasNext: false });
+
+  const created = await postApi.create({ title: 'TV3 Prod Verification', content: 'Body', category_id: 1 });
+  expect(created).toMatchObject({ id: 7, title: 'TV3 Prod Verification', status: 'pending' });
+
+  const updated = await postApi.update(7, { title: 'TV3 Prod Verification Updated' });
+  expect(updated).toMatchObject({ id: 7, title: 'TV3 Prod Verification Updated', status: 'pending' });
+});
+
+test('parses observed production GET /users/me/posts/:id detail response', async () => {
+  apiClient.defaults.adapter = async config =>
+    respond(config, {
+      post: {
+        id: 7,
+        title: 'TV3 Prod Persistence Verified',
+        content: 'Updated content on production',
+        category_id: 1,
+        thumbnail: null,
+        status: 'pending',
+        reject_reason: null,
+        created_at: '2026-12-15T09:54:18.349Z',
+        updated_at: '2026-12-15T09:55:53.144Z',
+      },
+    });
+
+  const detail = await postApi.myPostDetail(7);
+  expect(detail).toMatchObject({
+    id: 7,
+    title: 'TV3 Prod Persistence Verified',
+    content: 'Updated content on production',
+    category_id: 1,
+    thumbnail: null,
+    status: 'pending',
+    reject_reason: null,
+  });
 });

@@ -113,7 +113,7 @@ test('renders EditPostScreen with initial post data and selected category from r
   await render();
   expect(text()).toContain('Chỉnh sửa bài viết');
   expect(field('Tiêu đề *').props.value).toBe('Bài viết chờ duyệt');
-  expect(field('Nội dung *').props.value).toBe('Nội dung ban đầu');
+  expect(field('Nội dung bài viết *').props.value).toBe('Nội dung ban đầu');
   expect(field('URL ảnh bìa').props.value).toBe('https://example.com/old.jpg');
   expect(text()).toContain('Đang chọn: Technology');
   const selectedOption = screen.root.findAllByProps({
@@ -129,7 +129,7 @@ test('validates empty title and empty content before calling PATCH', async () =>
   expect(text()).toContain('Vui lòng nhập tiêu đề');
 
   await change('Tiêu đề *', 'Tiêu đề hợp lệ');
-  await change('Nội dung *', '   ');
+  await change('Nội dung bài viết *', '   ');
   await press('Lưu thay đổi');
   expect(text()).toContain('Vui lòng nhập nội dung');
   expect(postApi.update).not.toHaveBeenCalled();
@@ -138,7 +138,7 @@ test('validates empty title and empty content before calling PATCH', async () =>
 test('edits title, content, thumbnail, category and sends only changed fields in PATCH', async () => {
   await render();
   await change('Tiêu đề *', '  Tiêu đề mới  ');
-  await change('Nội dung *', '  Nội dung mới  ');
+  await change('Nội dung bài viết *', '  Nội dung mới  ');
   await change('URL ảnh bìa', 'https://example.com/new.jpg');
   await choose('Design');
   await press('Lưu thay đổi');
@@ -217,7 +217,7 @@ test('allows editing rejected post and resubmits it as pending', async () => {
   };
   await render(rejectedPost);
   expect(text()).toContain('Thiếu ví dụ minh họa');
-  await change('Nội dung *', 'Nội dung đã bổ sung ví dụ');
+  await change('Nội dung bài viết *', 'Nội dung đã bổ sung ví dụ');
   await press('Lưu thay đổi');
   expect(postApi.update).toHaveBeenCalledWith(3, {
     content: 'Nội dung đã bổ sung ví dụ',
@@ -238,7 +238,7 @@ test('blocks editing hidden posts', async () => {
   await render({ ...basePost, status: 'hidden' });
   expect(text()).toContain('Bài viết đã bị ẩn nên không thể chỉnh sửa.');
   expect(button('Lưu thay đổi').props.disabled).toBe(true);
-  expect(field('Nội dung *').props.editable).toBe(false);
+  expect(field('Nội dung bài viết *').props.editable).toBe(false);
   await press('Lưu thay đổi');
   expect(postApi.update).not.toHaveBeenCalled();
 });
@@ -260,4 +260,56 @@ test('navigates to EditPost route inside a stack navigator with post params', as
   });
   expect(text()).toContain('Chỉnh sửa bài viết');
   expect(field('Tiêu đề *').props.value).toBe('Bài viết chờ duyệt');
+});
+
+test('loads full detail from myPostDetail when opened with production summary, handles retry, and edits selectively', async () => {
+  const prodSummary: Post = {
+    id: 7,
+    title: 'TV3 Prod Persistence Verified',
+    slug: 'tv3-prod-verification',
+    status: 'pending',
+    thumbnail: null,
+    category_name: 'Technology',
+    created_at: '2026-12-15T09:54:18.349Z',
+    updated_at: '2026-12-15T09:55:53.144Z',
+  };
+  const longContent = 'Đoạn 1: Nội dung cũ từ Production.\n\nĐoạn 2: Chi tiết kỹ thuật đầy đủ.';
+  jest
+    .spyOn(postApi, 'myPostDetail')
+    .mockRejectedValueOnce(new Error('Không tải được chi tiết'))
+    .mockResolvedValueOnce({
+      id: 7,
+      title: 'TV3 Prod Persistence Verified',
+      content: longContent,
+      category_id: 1,
+      thumbnail: null,
+      status: 'pending',
+      reject_reason: null,
+      created_at: '2026-12-15T09:54:18.349Z',
+      updated_at: '2026-12-15T09:55:53.144Z',
+    });
+
+  await render(prodSummary);
+  expect(text()).toContain('Không tải được chi tiết');
+  expect(field('Nội dung bài viết *')).toBeUndefined();
+
+  await press('Thử lại');
+  expect(postApi.myPostDetail).toHaveBeenCalledTimes(2);
+  expect(field('Nội dung bài viết *').props.value).toBe(longContent);
+  expect(text()).toContain('Đang chọn: Technology');
+
+  await change('Tiêu đề *', 'Tiêu đề mới giữ nguyên nội dung');
+  await press('Lưu thay đổi');
+  expect(postApi.update).toHaveBeenCalledWith(7, {
+    title: 'Tiêu đề mới giữ nguyên nội dung',
+  });
+});
+
+test('edits only content when title is unchanged', async () => {
+  await render();
+  await change('Nội dung bài viết *', 'Chỉ sửa đoạn nội dung này');
+  await press('Lưu thay đổi');
+  expect(postApi.update).toHaveBeenCalledWith(2, {
+    content: 'Chỉ sửa đoạn nội dung này',
+  });
 });

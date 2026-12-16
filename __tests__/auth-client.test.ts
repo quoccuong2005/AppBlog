@@ -8,6 +8,7 @@ import {
   apiClient,
   endSession,
   publicClient,
+  restoreSession,
   startSession,
   subscribeToSessionInvalidation,
 } from '../src/api/client';
@@ -36,6 +37,19 @@ function unauthorized(config: InternalAxiosRequestConfig) {
 afterEach(async () => {
   await endSession();
   jest.clearAllMocks();
+});
+
+test('production session uses its own Keychain service', async () => {
+  await restoreSession();
+  expect(Keychain.getGenericPassword).toHaveBeenCalledWith({
+    service: 'com.appblog.session.production',
+  });
+  await startSession(expired);
+  expect(Keychain.setGenericPassword).toHaveBeenCalledWith(
+    'session',
+    JSON.stringify(expired),
+    expect.objectContaining({ service: 'com.appblog.session.production' }),
+  );
 });
 
 test('concurrent unauthorized requests share one token refresh and both retry', async () => {
@@ -85,7 +99,7 @@ test('rejected refresh clears stored tokens and invalidates the session', async 
     await expect(apiClient.get('/auth/me')).rejects.toThrow('Unauthorized');
     expect(listener).toHaveBeenCalledTimes(1);
     expect(Keychain.resetGenericPassword).toHaveBeenCalledWith({
-      service: 'com.appblog.session',
+      service: 'com.appblog.session.production',
     });
     await expect(apiClient.get('/admin/stats')).rejects.toThrow(
       'Bạn cần đăng nhập',
