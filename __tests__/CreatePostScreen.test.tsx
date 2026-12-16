@@ -1,0 +1,212 @@
+import React from 'react';
+import { KeyboardAvoidingView, Text } from 'react-native';
+import { NavigationContainer } from '@react-navigation/native';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import ReactTestRenderer from 'react-test-renderer';
+import { AxiosError } from 'axios';
+import { categoryApi } from '../src/api/category.api';
+import { postApi } from '../src/api/post.api';
+import type { Category, Post } from '../src/api/content.models';
+import { Button, Field, TextButton } from '../src/components/ui';
+import { CreatePostScreen } from '../src/screens/CreatePostScreen';
+
+const category: Category = { id: 1, name: 'Technology', slug: 'technology', description: null, post_count: 3 };
+const second: Category = { id: 6, name: 'Du lịch', slug: 'du-lich', description: null, post_count: 0 };
+const post: Post = {
+  id: 13, title: 'Bài mới', content: 'Nội dung', category_id: 1,
+  thumbnail: null, status: 'pending', author_id: 1, reject_reason: null,
+  comment_locked: false, created_at: '2026-01-01T00:00:00.000Z',
+  updated_at: '2026-01-01T00:00:00.000Z',
+};
+
+let screen: ReactTestRenderer.ReactTestRenderer;
+
+function field(label: string) {
+  return screen.root.findAllByType(Field).find(node => node.props.label === label)!;
+}
+
+function button(label: string) {
+  return screen.root.findAllByType(Button).find(node => node.props.label === label)!;
+}
+
+function text() {
+  return screen.root.findAllByType(Text).map(node => node.props.children).join(' ');
+}
+
+const Stack = createNativeStackNavigator();
+
+function MyPostsStub() {
+  return <Text>MyPostsStub</Text>;
+}
+
+async function render() {
+  await ReactTestRenderer.act(async () => {
+    screen = ReactTestRenderer.create(
+      <NavigationContainer>
+        <Stack.Navigator screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="Create" component={CreatePostScreen} />
+          <Stack.Screen name="MyPosts" component={MyPostsStub} />
+        </Stack.Navigator>
+      </NavigationContainer>,
+    );
+  });
+}
+
+async function change(label: string, value: string) {
+  await ReactTestRenderer.act(async () => field(label).props.onChangeText(value));
+}
+
+async function press(label: string) {
+  await ReactTestRenderer.act(async () => button(label).props.onPress());
+}
+
+async function choose(name: string) {
+  const option = screen.root.findAllByProps({ accessibilityLabel: `Chọn danh mục ${name}` })[0];
+  expect(option).toBeDefined();
+  await ReactTestRenderer.act(async () => option?.props.onPress());
+}
+
+beforeEach(() => {
+  jest.spyOn(categoryApi, 'list').mockResolvedValue([category]);
+  jest.spyOn(categoryApi, 'create').mockResolvedValue(second);
+  jest.spyOn(postApi, 'create').mockResolvedValue(post);
+});
+
+afterEach(async () => {
+  if (screen) await ReactTestRenderer.act(async () => screen.unmount());
+  jest.restoreAllMocks();
+});
+
+test('renders native fields, loads categories and handles keyboard', async () => {
+  await render();
+  expect(text()).toContain('Viết bài');
+  expect(field('Tiêu đề *').props.value).toBe('');
+  expect(field('Nội dung *').props.value).toBe('');
+  expect(screen.root.findAllByType(KeyboardAvoidingView)).toHaveLength(1);
+  expect(categoryApi.list).toHaveBeenCalledTimes(1);
+  expect(text()).toContain('Technology');
+});
+
+test('requires title, content and category before calling API', async () => {
+  await render();
+  await press('Gửi bài chờ duyệt');
+  expect(text()).toContain('Vui lòng nhập tiêu đề');
+  await change('Tiêu đề *', 'Bài mới');
+  await press('Gửi bài chờ duyệt');
+  expect(text()).toContain('Vui lòng nhập nội dung');
+  await change('Nội dung *', 'Nội dung');
+  await press('Gửi bài chờ duyệt');
+  expect(text()).toContain('Vui lòng chọn danh mục');
+  expect(postApi.create).not.toHaveBeenCalled();
+});
+
+test('validates thumbnail and submits the selected category ID', async () => {
+  await render();
+  await change('Tiêu đề *', '  Bài mới  ');
+  await change('Nội dung *', '  Nội dung  ');
+  await choose('Technology');
+  await change('URL ảnh bìa', 'ftp://example.com/image.jpg');
+  await press('Gửi bài chờ duyệt');
+  expect(text()).toContain('Ảnh bìa phải là URL');
+  expect(postApi.create).not.toHaveBeenCalled();
+  await change('URL ảnh bìa', 'https://example.com/image.jpg');
+  await press('Gửi bài chờ duyệt');
+  expect(postApi.create).toHaveBeenCalledWith({
+    title: 'Bài mới', content: 'Nội dung', category_id: 1,
+    thumbnail: 'https://example.com/image.jpg',
+  });
+  expect(text()).toContain('đang chờ duyệt');
+  expect(field('Tiêu đề *').props.value).toBe('');
+});
+
+test('creates a category, adds it to options and selects it', async () => {
+  await render();
+  const createToggle = screen.root.findAllByType(TextButton).find(node => node.props.label === 'Tạo mới');
+  expect(createToggle).toBeDefined();
+  await ReactTestRenderer.act(async () => createToggle?.props.onPress());
+  await change('Tên danh mục mới', ' Du lịch ');
+  await press('Lưu danh mục');
+  expect(categoryApi.create).toHaveBeenCalledWith('Du lịch');
+  const option = screen.root.findAllByProps({ accessibilityLabel: 'Chọn danh mục Du lịch' })[0];
+  expect(option?.props.accessibilityState.selected).toBe(true);
+  expect(field('Tên danh mục mới')).toBeUndefined();
+});
+
+test('shows duplicate category error without inserting a local category and auto-selects existing', async () => {
+  jest.mocked(categoryApi.create).mockRejectedValueOnce(
+    Object.assign(new AxiosError('Conflict'), { response: { status: 409 } }),
+  );
+  await render();
+  const toggle = screen.root.findAllByType(TextButton).find(node => node.props.label === 'Tạo mới');
+  await ReactTestRenderer.act(async () => toggle?.props.onPress());
+  await change('Tên danh mục mới', 'Technology');
+  await press('Lưu danh mục');
+  expect(text()).toContain('Danh mục này đã tồn tại');
+  const techOptions = screen.root.findAllByProps({ accessibilityLabel: 'Chọn danh mục Technology' })
+    .filter(node => typeof node.props.onPress === 'function');
+  expect(techOptions).toHaveLength(1);
+  expect(techOptions[0].props.accessibilityState.selected).toBe(true);
+});
+
+test('reloads and auto-selects remote category on 409 when missing from local state', async () => {
+  const remoteCat: Category = { id: 7, name: 'AI', slug: 'ai', description: null, post_count: 1 };
+  jest.mocked(categoryApi.list)
+    .mockResolvedValueOnce([category])
+    .mockResolvedValueOnce([category, remoteCat]);
+  jest.mocked(categoryApi.create).mockRejectedValueOnce(
+    Object.assign(new AxiosError('Conflict'), { response: { status: 409 } }),
+  );
+  await render();
+  const toggle = screen.root.findAllByType(TextButton).find(node => node.props.label === 'Tạo mới');
+  await ReactTestRenderer.act(async () => toggle?.props.onPress());
+  await change('Tên danh mục mới', 'ai');
+  await press('Lưu danh mục');
+  expect(categoryApi.list).toHaveBeenCalledTimes(2);
+  const aiOption = screen.root.findAllByProps({ accessibilityLabel: 'Chọn danh mục AI' })[0];
+  expect(aiOption.props.accessibilityState.selected).toBe(true);
+  await change('Tiêu đề *', 'Bài AI');
+  await change('Nội dung *', 'Nội dung AI');
+  await press('Gửi bài chờ duyệt');
+  expect(postApi.create).toHaveBeenCalledWith({
+    title: 'Bài AI',
+    content: 'Nội dung AI',
+    category_id: 7,
+  });
+});
+
+test('shows backend failure and preserves the draft', async () => {
+  jest.mocked(postApi.create).mockRejectedValueOnce(new Error('Máy chủ bận'));
+  await render();
+  await change('Tiêu đề *', 'Bài mới');
+  await change('Nội dung *', 'Nội dung');
+  await choose('Technology');
+  await press('Gửi bài chờ duyệt');
+  expect(text()).toContain('Máy chủ bận');
+  expect(field('Tiêu đề *').props.value).toBe('Bài mới');
+});
+
+test('locks the submit button while the request is pending', async () => {
+  let finish!: (value: Post) => void;
+  jest.mocked(postApi.create).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  await render();
+  await change('Tiêu đề *', 'Bài mới');
+  await change('Nội dung *', 'Nội dung');
+  await choose('Technology');
+  ReactTestRenderer.act(() => { button('Gửi bài chờ duyệt').props.onPress(); });
+  expect(button('Gửi bài chờ duyệt').props.busy).toBe(true);
+  ReactTestRenderer.act(() => { button('Gửi bài chờ duyệt').props.onPress(); });
+  expect(postApi.create).toHaveBeenCalledTimes(1);
+  await ReactTestRenderer.act(async () => finish(post));
+  expect(button('Gửi bài chờ duyệt').props.busy).toBe(false);
+});
+
+test('syncs to MyPosts without re-sending POST when response parsing fails after mutation', async () => {
+  jest.mocked(postApi.create).mockRejectedValueOnce(new Error('Máy chủ trả về bài viết không hợp lệ.'));
+  await render();
+  await change('Tiêu đề *', 'Bài mới');
+  await change('Nội dung *', 'Nội dung');
+  await choose('Technology');
+  await press('Gửi bài chờ duyệt');
+  expect(postApi.create).toHaveBeenCalledTimes(1);
+  expect(text()).toContain('MyPostsStub');
+});

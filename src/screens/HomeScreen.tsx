@@ -124,17 +124,6 @@ export function CategoriesScreen() {
   );
 }
 
-export function CreatePostScreen() {
-  return (
-    <WebFeature
-      title="Viết bài"
-      detail="Mở trình soạn thảo trên web"
-      icon="edit-3"
-      path="/create"
-    />
-  );
-}
-
 const styles = StyleSheet.create({
   home: { gap: 23, paddingTop: 18, paddingBottom: 30 },
   intro: { gap: 4 },
