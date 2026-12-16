@@ -1,7 +1,8 @@
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
-import {TextInput} from 'react-native';
+import {Alert, TextInput} from 'react-native';
 import {CommentSection} from '../src/components/comments/CommentSection';
+import {ReasonSheet} from '../src/components/feed/ReasonSheet';
 import {Button, TextButton} from '../src/components/ui';
 import {useComments} from '../src/hooks/useComments';
 import {useAuth} from '../src/auth/AuthContext';
@@ -45,4 +46,19 @@ test('failed create keeps draft for retry and sends reply parent ID', async () =
  expect(screen.root.findByType(TextInput).props.value).toBe('Draft');
  expect(comments.create).toHaveBeenCalledWith('Draft',1);
  await ReactTestRenderer.act(async () => screen.unmount());
+});
+
+test('report remains open and does not claim success when mutation is locked', async () => {
+ comments.report.mockResolvedValueOnce(false);
+ const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+ let screen!: ReactTestRenderer.ReactTestRenderer;
+ await ReactTestRenderer.act(async () => {screen=ReactTestRenderer.create(<CommentSection postId={9} commentLocked={false}/>);});
+ await ReactTestRenderer.act(async () => {screen.root.findAllByType(TextButton).find(item=>item.props.label==='Báo cáo')!.props.onPress();});
+ const sheet = screen.root.findByType(ReasonSheet);
+ await expect(sheet.props.onSubmit('spam')).rejects.toThrow('Đang xử lý thao tác khác');
+ expect(screen.root.findByType(ReasonSheet).props.visible).toBe(true);
+ expect(comments.report).toHaveBeenCalledWith(2,'spam');
+ expect(alert).not.toHaveBeenCalled();
+ await ReactTestRenderer.act(async () => screen.unmount());
+ alert.mockRestore();
 });

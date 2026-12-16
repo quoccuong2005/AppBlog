@@ -68,7 +68,8 @@ export function CommentSection({postId, commentLocked, refreshKey = 0, onCountCh
     {actionError && <Text style={styles.error}>{actionError}</Text>}
     <ReasonSheet visible={reporting !== null} title="Báo cáo bình luận" description="Nêu lý do báo cáo bình luận này." presets={['Spam / quảng cáo','Nội dung phản cảm','Ngôn từ thù ghét']} onCancel={() => setReporting(null)} onSubmit={async reason => {
       if (!reporting || !reason.trim()) throw new Error('Vui lòng nhập lý do.');
-      await comments.report(reporting.id, reason.trim());
+      const completed = await comments.report(reporting.id, reason.trim());
+      if (!completed) throw new Error('Đang xử lý thao tác khác. Vui lòng thử lại.');
       setReporting(null);
       Alert.alert('Đã gửi báo cáo', 'Cảm ơn bạn đã báo cáo bình luận.');
     }} />

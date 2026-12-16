@@ -68,3 +68,9 @@ The user verified the Production interactions above. Exact non-empty response JS
 6. Confirm no mock data appears in Production mode and that an API error keeps the draft.
 
 No Production mutation was sent by the agent. PR #9 for the Keychain prerequisite remains open against main as of final review. Module 6 is based on its head commit `5340cf7`; while PR #9 is unmerged, `fix/ios-baseline-keychain` is the appropriate base for a separate Module 6 PR. No Module 6 PR was created.
+
+## Follow-up review after commit 76a5030
+
+The report flow now shows success only when `comments.report()` returns `true`. If a concurrent mutation holds the hook lock and the call returns `false`, ReasonSheet stays open and displays a retry message. A regression test covers this case; the report behavior should be checked manually if accepting this follow-up build.
+
+[PR #8](https://github.com/quoccuong2005/AppBlog/pull/8) was open and unmerged when checked. It makes `FeedPost.comment_count` nullable and edits the old comments placeholder in `PostDetailScreen.tsx`; Module 6 replaces that placeholder, so the two branches may conflict in this file. Its screen test also expects the exact text “Bình luận” when the API omits a count, whereas Module 6 renders a count supplied by Comments GET. Do not merge without resolving both the hunk and the expected UI behavior. No merge or rebase was performed here.
