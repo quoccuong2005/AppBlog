@@ -11,6 +11,7 @@ import {
 } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useAuth } from '../auth/AuthContext';
+import { useUnreadNotifications } from '../hooks/useUnreadNotifications';
 import {
   Brand,
   Button,
@@ -116,6 +117,9 @@ function tabScreenOptions({
 }
 
 function MainTabs() {
+  const { unread, refreshAfterRead } = useUnreadNotifications();
+  const badge = unread > 99 ? '99+' : unread || undefined;
+
   return (
     <Tab.Navigator screenOptions={tabScreenOptions}>
       <Tab.Screen
@@ -135,9 +139,19 @@ function MainTabs() {
       />
       <Tab.Screen
         name="Notifications"
-        component={NotificationsScreen}
-        options={{ title: 'Thông báo' }}
-      />
+        options={{
+          title: 'Thông báo',
+          tabBarBadge: badge,
+          tabBarBadgeStyle: styles.notificationBadge,
+          tabBarAccessibilityLabel: unread
+            ? `Thông báo, ${unread} chưa đọc`
+            : undefined,
+        }}
+      >
+        {() => (
+          <NotificationsScreen unread={unread} onRead={refreshAfterRead} />
+        )}
+      </Tab.Screen>
       <Tab.Screen
         name="Profile"
         component={UserProfileScreen}
@@ -225,6 +239,7 @@ const styles = StyleSheet.create({
     boxShadow: '0px -5px 24px rgba(39, 25, 60, 0.06)',
   },
   tabLabel: { fontSize: 10, fontWeight: '700', paddingTop: 3 },
+  notificationBadge: { backgroundColor: colors.danger, color: colors.surface },
   tabIcon: {
     width: 42,
     height: 29,

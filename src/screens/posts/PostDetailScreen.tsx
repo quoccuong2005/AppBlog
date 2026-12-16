@@ -57,7 +57,7 @@ export function PostDetailScreen({
   route,
   navigation,
 }: FeedRootProps<'PostDetail'>) {
-  const { slug, fallbackPost } = route.params;
+  const { slug, postId, fallbackPost } = route.params;
   const { width } = useWindowDimensions();
   const { state } = useAuth();
   const isAdmin = state.user?.role === 'admin';
@@ -78,7 +78,10 @@ export function PostDetailScreen({
         setRefreshing(true);
       }
       try {
-        const next = await feedApi.get(slug, signal);
+        const next =
+          postId === undefined
+            ? await feedApi.get(slug, signal)
+            : await feedApi.getApprovedPostById(postId, signal);
         if (!signal?.aborted) {
           setPost(next);
           setError('');
@@ -106,7 +109,7 @@ export function PostDetailScreen({
         }
       }
     },
-    [slug, fallbackPost],
+    [slug, postId, fallbackPost],
   );
 
   useEffect(() => {

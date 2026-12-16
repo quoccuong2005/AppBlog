@@ -1,6 +1,7 @@
 // [TV2] Bài viết công khai và danh mục (đọc). Tạo/sửa bài, tạo danh mục do TV3 phụ trách.
 import { apiClient } from './client';
 import { isTrue, record, responseData } from './models';
+import { postApi } from './post.api';
 import {
   parseFeedCategory,
   parseFeedPage,
@@ -58,6 +59,30 @@ export const feedApi = {
     const { data } = await apiClient.get(path('/posts/:v', slug), { signal });
     const payload = record(responseData(data));
     return parseFeedPost(payload.post ?? payload);
+  },
+
+  async getApprovedPostById(id: number, signal?: AbortSignal): Promise<FeedPost> {
+    const { title, status } = await postApi.myPostDetail(id, signal);
+    if (status === 'approved') {
+      for (let page = 1; ; page += 1) {
+        const { items, limit, total } = await feedApi.list(
+          { page, search: title },
+          signal,
+        );
+        const match = items.find(item => item.id === id);
+        if (match) {
+          const post = await feedApi.get(match.slug, signal);
+          if (post.id === id) {
+            return post;
+          }
+          break;
+        }
+        if (!items.length || page * limit >= total) {
+          break;
+        }
+      }
+    }
+    throw new Error('Bài viết không tồn tại hoặc đã bị ẩn.');
   },
 
   async toggleLike(id: number): Promise<LikeResult> {
