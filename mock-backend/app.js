@@ -2,6 +2,7 @@ const express = require('express');
 const { database, reset } = require('./database');
 const auth = require('./auth');
 const contentRoutes = require('./routes/content');
+const commentRoutes = require('./routes/comments');
 
 function createApp({ delayMs = 300 } = {}) {
   const app = express();
@@ -38,6 +39,7 @@ function createApp({ delayMs = 300 } = {}) {
     res.json({ message: 'Đã đặt lại dữ liệu mẫu.', counts: Object.fromEntries(Object.entries(data).map(([key, value]) => [key, value.length])) });
   });
   app.use('/api', contentRoutes);
+  app.use('/api', commentRoutes);
   app.use('/api', (_req, res) => res.status(404).json({ message: 'Mock endpoint chưa được triển khai.' }));
   return app;
 }
