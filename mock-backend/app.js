@@ -3,6 +3,7 @@ const { database, reset } = require('./database');
 const auth = require('./auth');
 const contentRoutes = require('./routes/content');
 const commentRoutes = require('./routes/comments');
+const adminModerationRoutes = require('./routes/adminModeration');
 
 function createApp({ delayMs = 300, emitPostEvent } = {}) {
   const app = express();
@@ -43,6 +44,7 @@ function createApp({ delayMs = 300, emitPostEvent } = {}) {
   });
   app.use('/api', contentRoutes);
   app.use('/api', commentRoutes);
+  app.use('/api', adminModerationRoutes);
   app.use('/api', (_req, res) => res.status(404).json({ message: 'Mock endpoint chưa được triển khai.' }));
   return app;
 }
