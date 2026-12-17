@@ -1,6 +1,7 @@
 import React from 'react';
 import { Text, TextInput } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
+import { NavigationContext } from '@react-navigation/native';
 import { commentApi } from '../src/api/comment.api';
 import type { Comment, CommentPage } from '../src/api/comment.models';
 import { CommentSection } from '../src/components/comments/CommentSection';
@@ -123,6 +124,7 @@ test('syncs new_comment, nested reply, update_comment, delete_comment, show_comm
   const listSpy = jest
     .spyOn(commentApi, 'list')
     .mockResolvedValueOnce(makePage([baseComment], 1))
+    .mockResolvedValueOnce(makePage([baseComment], 1)) // sync after first join
     .mockResolvedValueOnce(makePage([baseComment, newItem], 2))
     .mockResolvedValueOnce(
       makePage([{ ...baseComment, replies: [replyItem] }, newItem], 3),
@@ -152,7 +154,7 @@ test('syncs new_comment, nested reply, update_comment, delete_comment, show_comm
       user_avatar: null,
     });
   });
-  expect(listSpy).toHaveBeenCalledTimes(1);
+  expect(listSpy).toHaveBeenCalledTimes(2);
 
   await ReactTestRenderer.act(async () => {
     mockSocket.trigger('new_comment', {
@@ -245,4 +247,29 @@ test('coalesces events arriving during in-flight GET and mutation, and keeps RES
 
   expect(listSpy).toHaveBeenCalledTimes(3);
   expect(allText()).toContain('Bình luận (2)');
+});
+
+test('runs one REST sync after first join and after blur to focus, without duplicate requests', async () => {
+  const listSpy = jest.spyOn(commentApi, 'list').mockResolvedValue(makePage([baseComment], 1));
+  const listeners = new Map<string, Set<() => void>>();
+  let focused = true;
+  const navigation = {
+    isFocused: () => focused,
+    addListener: (event: string, handler: () => void) => {
+      if (!listeners.has(event)) listeners.set(event, new Set());
+      listeners.get(event)!.add(handler);
+      return () => listeners.get(event)?.delete(handler);
+    },
+  } as unknown as React.ContextType<typeof NavigationContext>;
+  const fire = (event: string) => { for (const handler of listeners.get(event) ?? []) handler(); };
+  await ReactTestRenderer.act(async () => {
+    tree = ReactTestRenderer.create(<NavigationContext.Provider value={navigation}><CommentSection postId={9} commentLocked={false} /></NavigationContext.Provider>);
+  });
+  expect(listSpy).toHaveBeenCalledTimes(2); // initial GET, then post-join snapshot
+  await ReactTestRenderer.act(async () => { focused = false; fire('blur'); });
+  expect(listSpy).toHaveBeenCalledTimes(2);
+  await ReactTestRenderer.act(async () => { focused = true; fire('focus'); });
+  expect(listSpy).toHaveBeenCalledTimes(3);
+  await ReactTestRenderer.act(async () => { fire('focus'); mockSocket.trigger('connect'); });
+  expect(listSpy).toHaveBeenCalledTimes(3);
 });

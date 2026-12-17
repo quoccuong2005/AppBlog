@@ -7,7 +7,7 @@ Mode mặc định: `APP_DATA_MODE = 'production'` (`SOCKET_URL = 'https://blogb
 - `src/api/config.ts`: Thêm `MOCK_SOCKET_URL`, `PRODUCTION_SOCKET_URL`, `SOCKET_URL` tách biệt theo `APP_DATA_MODE`.
 - `src/socket/socket.models.ts`: Strict TypeScript types (`ClientToServerEvents`, `ServerToClientEvents`, `SocketStatus`) và runtime parsers (`normalizeEntityId`, `parseNewCommentEvent`, `parseUpdateCommentEvent`, `parseCommentIdEvent`).
 - `src/socket/socket.client.ts`: Singleton ref-counted Socket.IO client (`acquireCommentSocket`, `releaseCommentSocket`), `transports: ['websocket']`, `autoConnect: false`, auto-reconnect có backoff (`1s → 15s`, tối đa 8 lần).
-- `src/hooks/useCommentSocket.ts`: Quản lý room lifecycle theo `postId`, `NavigationContext` focus/blur, `AppState` background/foreground, room session guard (`sessionRef`) chống stale callback, cleanup listener bằng exact handler references, và tự động `join_post` + `onReconnectSync` khi reconnect.
+- `src/hooks/useCommentSocket.ts`: Quản lý room lifecycle theo `postId`, `NavigationContext` focus/blur, `AppState` background/foreground, room session guard (`sessionRef`) chống stale callback, cleanup listener bằng exact handler references. Sau mỗi phiên join mới (gồm lần đầu, blur → focus và reconnect), gọi REST sync một lần; `joined` guard chặn connect event lặp.
 - `src/hooks/useComments.ts`: Giữ 1 nguồn state bình luận duy nhất; bổ sung `syncFromRealtime`, `handleNewComment`, `handleUpdateComment`, `handleDeleteComment`, `handleShowComment` với cơ chế event coalescing (`dirty` flag) kết hợp `mutationLock`, `AbortController`, `generation`, `dedupeComments`.
 - `src/components/comments/CommentSection.tsx`: Hiển thị trạng thái kết nối realtime nhỏ gọn (`Đang kết nối realtime...`, `Đã kết nối realtime`, `Đang kết nối lại...`, `Realtime tạm thời không khả dụng — vẫn có thể sử dụng bình luận.`), không khóa REST, không làm mất draft/reply/edit.
 - `mock-backend/socket.js`, `mock-backend/app.js`, `mock-backend/server.js`, `mock-backend/routes/comments.js`: Mock Socket.IO server phát `new_comment`, `update_comment`, `delete_comment`, `show_comment` theo room `post:${id}` chỉ khi REST mutation thành công.
@@ -16,10 +16,12 @@ Mode mặc định: `APP_DATA_MODE = 'production'` (`SOCKET_URL = 'https://blogb
 ## 2. Kết Quả Kiểm Thử (Phase 9)
 - `npx tsc --noEmit`: **PASS** (exit 0)
 - `npm run lint`: **PASS** (exit 0)
-- `npx jest --watchman=false --runInBand`: **PASS** (17/17 suites, 107/107 tests — tăng từ baseline 98/98)
+- `npx jest --watchman=false --runInBand`: **PASS** (17/17 suites, 109/109 tests — tăng từ baseline 98/98)
 - `npm run mock:test`: **PASS** (21/21 tests — tăng từ baseline 20/20, gồm test 2 clients cùng room & khác room)
 - `git diff --check`: **PASS** (exit 0)
 - `xcodebuild` iOS Debug Build (`iPhone 16 Pro`, signed): **BUILD SUCCEEDED** (đã cài và mở trên Simulator).
+
+Các regression tests bổ sung kiểm tra REST GET sau lần join đầu và sau blur → focus; event focus/connect lặp không tạo thêm join, GET hoặc listener. Khi GET ban đầu còn chạy, dirty flag gộp tín hiệu sync thành một lần refresh sau GET, giữ nguyên cơ chế xử lý mutation/realtime event.
 
 ## 3. Nghiệm Thu Production & Giới Hạn
 - **Kết quả nghiệm thu trên Mobile (iPhone 16 Pro Simulator)**:

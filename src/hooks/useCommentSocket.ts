@@ -85,12 +85,15 @@ export function useCommentSocket(
     const sessionId = ++sessionRef.current;
     const isCurrent = () => sessionRef.current === sessionId;
     let joined = false;
+    // Every new room session (including first join and blur -> focus) needs a
+    // REST snapshot after joining. useComments coalesces this with in-flight GETs.
+    needsSyncOnConnectRef.current = true;
 
     const socket = acquireCommentSocket();
     setStatus(socket.connected ? 'connected' : 'connecting');
 
     const joinAndSyncIfNeeded = () => {
-      if (!isCurrent()) {
+      if (!isCurrent() || joined) {
         return;
       }
       socket.emit('join_post', postId);

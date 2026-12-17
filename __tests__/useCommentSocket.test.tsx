@@ -2,6 +2,7 @@ import React from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
 import { io } from 'socket.io-client';
+import { NavigationContext } from '@react-navigation/native';
 import { useCommentSocket, type CommentSocketCallbacks } from '../src/hooks/useCommentSocket';
 import { resetCommentSocketForTest } from '../src/socket/socket.client';
 import type { SocketStatus } from '../src/socket/socket.models';
@@ -114,6 +115,7 @@ test('connects, joins room, cleans up listeners, leaves room, and disconnects on
 
   expect(io).toHaveBeenCalledTimes(1);
   expect(mockSocket.emit).toHaveBeenCalledWith('join_post', 9);
+  expect(callbacks.onReconnectSync).toHaveBeenCalledTimes(1);
   expect(lastStatus).toBe('connected');
   expect(mockSocket.listenerCount('new_comment')).toBe(1);
 
@@ -145,7 +147,7 @@ test('rejoins room and triggers REST sync on reconnect', async () => {
   });
   expect(lastStatus).toBe('connected');
   expect(mockSocket.emit).toHaveBeenLastCalledWith('join_post', 9);
-  expect(callbacks.onReconnectSync).toHaveBeenCalledTimes(1);
+  expect(callbacks.onReconnectSync).toHaveBeenCalledTimes(2);
 
   await ReactTestRenderer.act(async () => tree.unmount());
 });
@@ -189,7 +191,7 @@ test('leaves and disconnects on background, reconnects and syncs on foreground w
     appStateHandler?.('active');
   });
   expect(mockSocket.connect).toHaveBeenCalledTimes(2);
-  expect(callbacks.onReconnectSync).toHaveBeenCalledTimes(1);
+  expect(callbacks.onReconnectSync).toHaveBeenCalledTimes(2);
 
   await ReactTestRenderer.act(async () => tree.unmount());
   await ReactTestRenderer.act(async () => {
@@ -197,4 +199,41 @@ test('leaves and disconnects on background, reconnects and syncs on foreground w
   });
   await ReactTestRenderer.act(async () => tree.unmount());
   expect(mockSocket.disconnect).toHaveBeenCalledTimes(3);
+});
+
+test('syncs once after first join and once after blur to focus without duplicate listeners', async () => {
+  const callbacks = makeCallbacks();
+  const listeners = new Map<string, Set<() => void>>();
+  let focused = true;
+  const navigation = {
+    isFocused: () => focused,
+    addListener: (event: string, handler: () => void) => {
+      if (!listeners.has(event)) listeners.set(event, new Set());
+      listeners.get(event)!.add(handler);
+      return () => listeners.get(event)?.delete(handler);
+    },
+  } as unknown as React.ContextType<typeof NavigationContext>;
+  const fire = (event: string) => { for (const handler of listeners.get(event) ?? []) handler(); };
+  let tree!: ReactTestRenderer.ReactTestRenderer;
+  await ReactTestRenderer.act(async () => {
+    tree = ReactTestRenderer.create(<NavigationContext.Provider value={navigation}><Harness postId={9} callbacks={callbacks} /></NavigationContext.Provider>);
+  });
+  expect(mockSocket.emit).toHaveBeenCalledTimes(1);
+  expect(callbacks.onReconnectSync).toHaveBeenCalledTimes(1);
+  expect(mockSocket.listenerCount('new_comment')).toBe(1);
+
+  await ReactTestRenderer.act(async () => {focused = false; fire('blur');});
+  expect(mockSocket.emit).toHaveBeenLastCalledWith('leave_post', 9);
+  expect(mockSocket.listenerCount('new_comment')).toBe(0);
+  await ReactTestRenderer.act(async () => {focused = true; fire('focus');});
+  expect(mockSocket.emit).toHaveBeenLastCalledWith('join_post', 9);
+  expect(callbacks.onReconnectSync).toHaveBeenCalledTimes(2);
+  expect(mockSocket.listenerCount('new_comment')).toBe(1);
+  await ReactTestRenderer.act(async () => {fire('focus'); mockSocket.trigger('connect');});
+  expect(callbacks.onReconnectSync).toHaveBeenCalledTimes(2);
+  expect(mockSocket.listenerCount('new_comment')).toBe(1);
+  await ReactTestRenderer.act(async () => tree.unmount());
+  expect(mockSocket.listenerCount('new_comment')).toBe(0);
+  expect(listeners.get('focus')?.size).toBe(0);
+  expect(listeners.get('blur')?.size).toBe(0);
 });
