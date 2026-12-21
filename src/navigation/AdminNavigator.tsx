@@ -4,6 +4,8 @@ import { useAuth } from '../auth/AuthContext';
 import { AdminDashboardScreen } from '../screens/admin/AdminDashboardScreen';
 import { AdminUsersScreen } from '../screens/admin/AdminUsersScreen';
 import { AdminPostApprovalScreen } from '../screens/admin/AdminPostApprovalScreen';
+import { AdminReportsScreen } from '../screens/admin/AdminReportsScreen';
+import { AdminCommentsScreen } from '../screens/admin/AdminCommentsScreen';
 import { colors } from '../theme';
 import type { AdminStackParams } from './types';
 
@@ -27,6 +29,8 @@ export function AdminNavigator() {
         name="AdminPostApproval"
         component={AdminPostApprovalScreen}
       />
+      <Stack.Screen name="AdminReports" component={AdminReportsScreen} />
+      <Stack.Screen name="AdminComments" component={AdminCommentsScreen} />
     </Stack.Navigator>
   );
 }
