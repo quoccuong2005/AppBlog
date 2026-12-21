@@ -23,6 +23,7 @@ import {
 } from '../../components/feed/ActionSheet';
 import { isImageUrl, PostImage } from '../../components/feed/PostImage';
 import { ReasonSheet } from '../../components/feed/ReasonSheet';
+import { CommentSection } from '../../components/comments/CommentSection';
 import { LoadingRows } from '../../components/LoadingRows';
 import {
   Avatar,
@@ -68,6 +69,7 @@ export function PostDetailScreen({
   const [error, setError] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [commentsRefreshKey, setCommentsRefreshKey] = useState(0);
   const likeBusy = useRef(false);
   const postRef = useRef(post);
   postRef.current = post;
@@ -312,7 +314,10 @@ export function PostDetailScreen({
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => load(true)}
+            onRefresh={() => {
+              load(true);
+              setCommentsRefreshKey(key => key + 1);
+            }}
             colors={[colors.accent]}
             tintColor={colors.accent}
           />
@@ -399,21 +404,9 @@ export function PostDetailScreen({
           </View>
         )}
 
-        {/* [TV3] Chèn <CommentSection postId={post.id} commentLocked={post.comment_locked} /> tại đây */}
-        <View style={styles.comments}>
-          <Icon
-            name={post.comment_locked ? 'lock' : 'message-circle'}
-            size={18}
-            color={colors.muted}
-          />
-          <Text style={type.muted}>
-            {post.comment_locked
-              ? 'Bình luận đã bị khoá cho bài viết này.'
-              : post.comment_count === null
-              ? 'Bình luận'
-              : `${compactNumber(post.comment_count)} bình luận`}
-          </Text>
-        </View>
+        <CommentSection key={post.id} postId={post.id} commentLocked={post.comment_locked}
+          refreshKey={commentsRefreshKey}
+          onCountChange={count => setPost(current => current && current.comment_count !== count ? {...current, comment_count: count} : current)} />
       </ScrollView>
 
       <View style={styles.actionBar}>
