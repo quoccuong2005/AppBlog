@@ -21,6 +21,8 @@ export type AdminStackParams = {
   AdminDashboard: undefined;
   AdminUsers: undefined;
   AdminPostApproval: undefined;
+  AdminReports: undefined;
+  AdminComments: undefined;
 };
 
 export type RootStackParams = {

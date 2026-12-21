@@ -35,7 +35,17 @@ router.post('/posts/:postId/comments', requireAuth, (req, res) => {
   if (req.body.parent_id !== undefined && (!parent || parent.post_id !== target.id || parent.parent_id !== null)) return fail(res, 400, 'Comment cha không hợp lệ.');
   const now = new Date().toISOString();
   const item = {id: Math.max(0,...database().comments.map(entry => entry.id)) + 1, post_id: target.id, user_id: req.user.id, parent_id: parent?.id ?? null, content: req.body.content.trim(), is_hidden: false, created_at: now, updated_at: now};
-  database().comments.push(item); return res.status(201).json({comment: view(item)});
+  database().comments.push(item);
+  const full = view(item);
+  req.app.locals.emitPostEvent?.(target.id, 'new_comment', {
+    id: full.id,
+    content: full.content,
+    parent_id: full.parent_id,
+    created_at: full.created_at,
+    user_name: full.user_name,
+    user_avatar: full.user_avatar,
+  });
+  return res.status(201).json({comment: full});
 });
 router.patch('/comments/:id', requireAuth, (req, res) => {
   const item = comment(req.params.id);
@@ -43,6 +53,7 @@ router.patch('/comments/:id', requireAuth, (req, res) => {
   if (item.user_id !== req.user.id) return fail(res, 403, 'Không có quyền sửa.');
   if (!validText(req.body?.content)) return fail(res, 400, 'Nội dung không hợp lệ.');
   item.content = req.body.content.trim(); item.updated_at = new Date().toISOString();
+  req.app.locals.emitPostEvent?.(item.post_id, 'update_comment', {id: item.id, content: item.content});
   return res.json({comment: view(item)});
 });
 router.delete('/comments/:id', requireAuth, (req, res) => {
@@ -53,6 +64,7 @@ router.delete('/comments/:id', requireAuth, (req, res) => {
   let changed = true;
   while (changed) { changed = false; for (const child of database().comments) if (ids.has(child.parent_id) && !ids.has(child.id)) { ids.add(child.id); changed = true; } }
   database().comments = database().comments.filter(entry => !ids.has(entry.id));
+  req.app.locals.emitPostEvent?.(item.post_id, 'delete_comment', {id: item.id});
   return res.json({message: 'Đã xóa bình luận.'});
 });
 router.patch('/comments/:id/hide', requireAuth, (req, res) => {
@@ -60,6 +72,7 @@ router.patch('/comments/:id/hide', requireAuth, (req, res) => {
   if (!item) return fail(res, 404, 'Không tìm thấy bình luận.');
   if (req.user.role !== 'admin') return fail(res, 403, 'Chỉ admin được ẩn bình luận.');
   item.is_hidden = !item.is_hidden; item.updated_at = new Date().toISOString();
+  req.app.locals.emitPostEvent?.(item.post_id, item.is_hidden ? 'delete_comment' : 'show_comment', {id: item.id});
   return res.json({comment: view(item)});
 });
 router.post('/comments/:id/report', requireAuth, (req, res) => {

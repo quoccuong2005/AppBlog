@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { adminUserApi, type AdminStats } from '../../api/adminUser.api';
@@ -70,10 +71,10 @@ export function AdminDashboardScreen({
     }
   }, []);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     reload();
     return () => request.current?.abort();
-  }, [reload]);
+  }, [reload]));
 
   return (
     <Screen
@@ -145,6 +146,8 @@ export function AdminDashboardScreen({
           icon="check-square"
           onPress={() => navigation.navigate('AdminPostApproval')}
         />
+        <MenuRow title="Quản lý báo cáo" detail="Xem và xử lý báo cáo" icon="flag" onPress={() => navigation.navigate('AdminReports')} />
+        <MenuRow title="Quản lý bình luận" detail="Xem và xóa bình luận" icon="message-circle" onPress={() => navigation.navigate('AdminComments')} />
       </Content>
     </Screen>
   );
