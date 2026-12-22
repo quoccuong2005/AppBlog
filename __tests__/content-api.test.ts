@@ -1,6 +1,6 @@
 import { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { apiClient, endSession, startSession, statusOf } from '../src/api/client';
-import { categoryApi, parseCategory } from '../src/api/category.api';
+import { CategoryCreatedUnsyncedError, categoryApi, parseCategory } from '../src/api/category.api';
 import { postApi, parsePost } from '../src/api/post.api';
 
 const category = {
@@ -43,22 +43,68 @@ test('lists categories and validates the mock list envelope', async () => {
   expect(requests[0].headers.get('Authorization')).toBe('Bearer test-access');
 });
 
-test('creates a category with name and description', async () => {
+// Production POST /categories returns the stored row without post_count
+// (same shape as GET /categories/ai: {category:{id,name,slug,description,created_at,updated_at}}).
+const productionCreated = {
+  category: { id: 6, name: 'AI', slug: 'ai', description: null,
+    created_at: '2026-12-22T07:53:53.975Z', updated_at: '2026-12-22T07:53:53.975Z' },
+};
+const aiListed = { id: 6, name: 'AI', slug: 'ai', description: null, post_count: '0' };
+
+function routes(onPost: () => unknown, onList: () => unknown) {
   apiClient.defaults.adapter = async config => {
     requests.push(config);
-    return respond(config, { category }, 201);
+    return config.method === 'post' ? respond(config, onPost(), 201) : respond(config, onList());
   };
-  await expect(categoryApi.create('Backend', 'Máy chủ')).resolves.toEqual(category);
-  expect(requests[0].method).toBe('post');
-  expect(requests[0].url).toBe('/categories');
-  expect(JSON.parse(requests[0].data)).toEqual({
-    name: 'Backend',
-    description: 'Máy chủ',
-  });
+}
+
+test('creates a category from the Production response (no post_count) and syncs it by ID with GET', async () => {
+  routes(() => productionCreated, () => ({ categories: [category, aiListed] }));
+  const result = await categoryApi.create('AI', 'Trí tuệ');
+  expect(result.category).toEqual({ id: 6, name: 'AI', slug: 'ai', description: null, post_count: 0 });
+  expect(result.categories?.map(item => item.id)).toEqual([1, 6]);
+  expect(requests.map(item => item.method)).toEqual(['post', 'get']);
+  expect(JSON.parse(requests[0].data)).toEqual({ name: 'AI', description: 'Trí tuệ' });
+});
+
+test('an unreadable create response is resolved by name through GET, with a single POST', async () => {
+  routes(() => ({ message: 'Đã tạo danh mục' }), () => ({ categories: [category, aiListed] }));
+  const result = await categoryApi.create(' ai ');
+  expect(result.category.id).toBe(6);
+  expect(requests.filter(item => item.method === 'post')).toHaveLength(1);
+});
+
+test('when GET fails after a successful POST, the POST identity is used and nothing is re-sent', async () => {
+  apiClient.defaults.adapter = async config => {
+    requests.push(config);
+    if (config.method === 'post') return respond(config, productionCreated, 201);
+    throw new AxiosError('Network Error', AxiosError.ERR_NETWORK, config);
+  };
+  const result = await categoryApi.create('AI');
+  expect(result).toEqual({ category: { id: 6, name: 'AI', slug: 'ai', description: null, post_count: 0 }, categories: null });
+  expect(requests.filter(item => item.method === 'post')).toHaveLength(1);
+});
+
+test('when neither the response nor GET identifies the category, report saved-but-unsynced without re-POST', async () => {
+  apiClient.defaults.adapter = async config => {
+    requests.push(config);
+    if (config.method === 'post') return respond(config, {}, 201);
+    throw new AxiosError('Network Error', AxiosError.ERR_NETWORK, config);
+  };
+  await expect(categoryApi.create('AI')).rejects.toBeInstanceOf(CategoryCreatedUnsyncedError);
+  expect(requests.filter(item => item.method === 'post')).toHaveLength(1);
+});
+
+test('rejects an invalid category list entry instead of inventing data', () => {
+  expect(() => parseCategory({ id: 'x', name: 'AI', slug: 'ai', description: null, post_count: 0 })).toThrow('danh mục không hợp lệ');
+  // The single-record Production shape (no post_count) is not a valid list entry.
+  expect(() => parseCategory(productionCreated.category)).toThrow('danh mục không hợp lệ');
+  expect(parseCategory(aiListed)).toEqual({ id: 6, name: 'AI', slug: 'ai', description: null, post_count: 0 });
 });
 
 test('preserves HTTP 409 for a duplicate category', async () => {
   apiClient.defaults.adapter = async config => {
+    requests.push(config);
     throw new AxiosError(
       'Danh mục đã tồn tại',
       AxiosError.ERR_BAD_REQUEST,
@@ -70,6 +116,7 @@ test('preserves HTTP 409 for a duplicate category', async () => {
   await expect(categoryApi.create('Backend')).rejects.toMatchObject({
     response: { status: 409 },
   });
+  expect(requests.map(item => item.method)).toEqual(['post']);
   try {
     await categoryApi.create('Backend');
   } catch (error) {
@@ -155,12 +202,11 @@ test('normalizes observed production GET category count from numeric string', as
   await expect(categoryApi.list()).resolves.toEqual([category]);
 });
 
-test('normalizes numeric string count in a POST category response', async () => {
-  const responseCategory = { ...category, post_count: '0' };
-  apiClient.defaults.adapter = async config =>
-    respond(config, { category: responseCategory }, 201);
+test('normalizes numeric string count from the GET used to confirm a created category', async () => {
+  routes(() => ({ category: { ...category, post_count: '0' } }), () => ({ categories: [{ ...category, post_count: '0' }] }));
   await expect(categoryApi.create('Backend')).resolves.toEqual({
-    ...category, post_count: 0,
+    category: { ...category, post_count: 0 },
+    categories: [{ ...category, post_count: 0 }],
   });
 });
 

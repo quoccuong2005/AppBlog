@@ -32,6 +32,7 @@ export type RootStackParams = {
   AuthorProfile: { userId: number };
   EditPost: { post: Post };
   MyPosts: undefined;
+  LikedPosts: undefined;
   ChangePassword: undefined;
   Admin: NavigatorScreenParams<AdminStackParams> | undefined;
 } & import('./feedTypes').FeedRootParams;

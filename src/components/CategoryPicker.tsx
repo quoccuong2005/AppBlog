@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { categoryApi } from '../api/category.api';
+import {
+  CategoryCreatedUnsyncedError,
+  categoryApi,
+  categoryNameKey,
+} from '../api/category.api';
 import { errorMessage, statusOf } from '../api/client';
 import type { Category } from '../api/content.models';
 import { useSubmission } from '../hooks/useSubmission';
@@ -23,6 +27,9 @@ export function CategoryPicker({
   const [error, setError] = useState('');
   const [newName, setNewName] = useState('');
   const [creating, setCreating] = useState(false);
+  const [success, setSuccess] = useState('');
+  // Name saved by POST but not yet confirmed by GET (never re-POSTed).
+  const [unsyncedName, setUnsyncedName] = useState('');
   const request = useRef<AbortController | null>(null);
   const create = useSubmission();
 
@@ -74,37 +81,48 @@ export function CategoryPicker({
       if (!name || name.length > 100) {
         throw new Error('Tên danh mục cần từ 1 đến 100 ký tự.');
       }
-      let category: Category;
+      setSuccess('');
+      setUnsyncedName('');
+      const key = categoryNameKey(name);
+      let created;
       try {
-        category = await categoryApi.create(name);
+        // One POST only; the adapter re-reads the list with GET.
+        created = await categoryApi.create(name);
       } catch (failure) {
+        if (failure instanceof CategoryCreatedUnsyncedError) {
+          // Saved on the server: clear the input so it is not submitted again.
+          setNewName('');
+          setUnsyncedName(name);
+          throw failure;
+        }
         if (statusOf(failure) === 409) {
-          const existing = categories.find(
-            item => item.name.trim().toLowerCase() === name.toLowerCase(),
-          );
+          const refreshed = await reload();
+          const existing =
+            refreshed.find(item => categoryNameKey(item.name) === key) ??
+            categories.find(item => categoryNameKey(item.name) === key);
           if (existing) {
             onSelect(existing);
-          } else {
-            const refreshed = await reload();
-            const matched = refreshed.find(
-              item => item.name.trim().toLowerCase() === name.toLowerCase(),
-            );
-            if (matched) {
-              onSelect(matched);
-            }
+            setNewName('');
+            setCreating(false);
+            setSuccess(`Danh mục "${existing.name}" đã có sẵn và đã được chọn.`);
+            return;
           }
-          throw new Error('Danh mục này đã tồn tại. Hãy chọn trong danh sách.');
+          throw new Error('Danh mục này đã tồn tại. Hãy tải lại và chọn trong danh sách.');
         }
         throw failure;
       }
+      const {category, categories: fresh} = created;
       setCategories(previous =>
-        previous.some(item => item.id === category.id)
+        fresh ??
+        (previous.some(item => item.id === category.id)
           ? previous
-          : [...previous, category],
+          : [...previous, category]),
       );
+      setError('');
       onSelect(category);
       setNewName('');
       setCreating(false);
+      setSuccess(`Đã tạo và chọn danh mục "${category.name}".`);
     });
   }
 
@@ -126,6 +144,8 @@ export function CategoryPicker({
           onPress={() => {
             setCreating(value => !value);
             create.setError('');
+            setSuccess('');
+            setUnsyncedName('');
           }}
         />
       </View>
@@ -158,6 +178,7 @@ export function CategoryPicker({
           })}
         </View>
       )}
+      {success !== '' && <Notice message={success} tone="success" />}
       {creating && (
         <View style={styles.createBox}>
           <Field
@@ -170,6 +191,23 @@ export function CategoryPicker({
             onSubmitEditing={addCategory}
           />
           {create.error && <Notice message={create.error} />}
+          {unsyncedName !== '' && (
+            <TextButton
+              label="Tải lại danh mục"
+              onPress={async () => {
+                const list = await reload();
+                const key = categoryNameKey(unsyncedName);
+                const match = list.find(item => categoryNameKey(item.name) === key);
+                if (match) {
+                  onSelect(match);
+                  setUnsyncedName('');
+                  create.setError('');
+                  setCreating(false);
+                  setSuccess(`Đã tạo và chọn danh mục "${match.name}".`);
+                }
+              }}
+            />
+          )}
           <Button label="Lưu danh mục" icon="plus" onPress={addCategory} busy={create.busy} />
         </View>
       )}

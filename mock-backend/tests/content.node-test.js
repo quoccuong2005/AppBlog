@@ -44,7 +44,10 @@ test('POST category creates a numeric ID, slug and nullable description', async 
   assert.equal(typeof created.data.category.id, 'number');
   assert.equal(created.data.category.slug, 'khoa-hoc');
   assert.equal(created.data.category.description, null);
-  assert.equal(created.data.category.post_count, 0);
+  assert.equal(created.data.category.post_count, undefined);
+  assert.equal(typeof created.data.category.created_at, 'string');
+  const listed = (await request('/categories')).data.categories.find(item => item.id === created.data.category.id);
+  assert.equal(listed.post_count, 0);
   assert.equal(database().categories.length, 6);
 }));
 

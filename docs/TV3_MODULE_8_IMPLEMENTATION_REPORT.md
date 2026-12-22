@@ -50,3 +50,7 @@ The user manually accepted Module 8 on iPhone 16 Pro Simulator against Productio
 The agent directly observed read-only page 1 response shapes for four report filters and admin comments. Resolved and dismissed lists were empty during that observation; raw item schemas for those statuses and events emitted by Production moderation routes were not captured. User acceptance confirms functional behavior but does not establish those raw schemas or Socket.IO event delivery.
 
 Final code review covered deleted targets, nullable fields, role guards, target-specific actions, destructive confirmations, submission locking, pagination/retry, request cancellation, Dashboard focus refresh, and removal of temporary response instrumentation. No further source change was needed.
+
+## Final status note (Module 9 audit)
+
+The 19/19 user acceptance remains valid. Module 9 found and corrected admin pagination when Production omits `limit` and a stale-filter reload during moderation; these corrections have automated regression coverage. Production page 2 and raw moderation Socket.IO event evidence are still outstanding.

@@ -10,6 +10,8 @@ import type {
 } from '../socket/socket.models';
 
 const LIMIT = 20;
+/** Upper bound of already-open root pages re-fetched by one refresh/sync. */
+const MAX_REFRESH_PAGES = 10;
 type Mode = 'initial' | 'refresh' | 'more' | 'ready';
 
 function hasCommentInTree(items: Comment[], targetId: EntityId): boolean {
@@ -23,6 +25,14 @@ function hasCommentInTree(items: Comment[], targetId: EntityId): boolean {
     }
   }
   return false;
+}
+
+/** Counts replies below the root level of a parsed comment tree. */
+function countReplies(items: Comment[]): number {
+  return items.reduce(
+    (sum, item) => sum + item.replies.length + countReplies(item.replies),
+    0,
+  );
 }
 
 export function useComments(postId: number) {
@@ -69,29 +79,39 @@ export function useComments(postId: number) {
       setError('');
       setFailedPage(null);
       try {
-        const result = await commentApi.list(
-          postId,
-          page,
-          LIMIT,
-          request.signal,
-        );
-        if (
+        // A refresh (pull, mutation, Socket.IO/reconnect sync) re-fetches every
+        // root page that is already open, so the list does not collapse to page 1.
+        const lastPage =
+          page === 1 && nextMode === 'refresh'
+            ? Math.min(Math.max(cursor.current.page, 1), MAX_REFRESH_PAGES)
+            : page;
+        const fetched: Comment[] = [];
+        let result = await commentApi.list(postId, page, LIMIT, request.signal);
+        let fetchedPage = page;
+        const stale = () =>
           !mounted.current ||
           request.signal.aborted ||
           version !== generation.current ||
-          postRef.current !== postId
-        ) {
+          postRef.current !== postId;
+        if (stale()) {
           return;
         }
-        cursor.current = { page, hasNext: result.hasNext };
+        fetched.push(...result.items);
+        while (fetchedPage < lastPage && result.hasNext) {
+          fetchedPage += 1;
+          result = await commentApi.list(postId, fetchedPage, LIMIT, request.signal);
+          if (stale()) {
+            return;
+          }
+          fetched.push(...result.items);
+        }
+        cursor.current = { page: fetchedPage, hasNext: result.hasNext };
         if (page === 1) {
           setHasLoaded(true);
         }
         setTotal(result.total);
         setItems(previous =>
-          dedupeComments(
-            page === 1 ? result.items : [...previous, ...result.items],
-          ),
+          dedupeComments(page === 1 ? fetched : [...previous, ...fetched]),
         );
       } catch (failure) {
         if (
@@ -228,7 +248,18 @@ export function useComments(postId: number) {
 
   return {
     items: loadedPostId === postId ? items : [],
+    /** Server `total`: number of ROOT comments (drives root pagination). */
     total: loadedPostId === postId ? total : 0,
+    /** Root comments currently loaded. */
+    loadedRoots: loadedPostId === postId ? items.length : 0,
+    /**
+     * Exact number of comments (roots + nested replies), or null while not every
+     * root is loaded: never estimated from a partially loaded tree.
+     */
+    count:
+      loadedPostId === postId && hasLoaded && items.length >= total
+        ? items.length + countReplies(items)
+        : null,
     hasLoaded: loadedPostId === postId && hasLoaded,
     mode: loadedPostId === postId ? mode : 'initial',
     error: loadedPostId === postId ? error : '',

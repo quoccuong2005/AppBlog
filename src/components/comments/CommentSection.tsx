@@ -24,8 +24,8 @@ const SOCKET_STATUS_META: Partial<
   },
 };
 
-export function CommentSection({postId, commentLocked, refreshKey = 0, onCountChange}: {
-  postId: number; commentLocked: boolean; refreshKey?: number; onCountChange?: (count: number) => void;
+export function CommentSection({postId, postAuthorId = null, commentLocked, refreshKey = 0, onCountChange}: {
+  postId: number; postAuthorId?: number | null; commentLocked: boolean; refreshKey?: number; onCountChange?: (count: number) => void;
 }) {
   const {state} = useAuth();
   const viewerId = state.status === 'signedIn' ? state.user.id : null;
@@ -47,7 +47,7 @@ export function CommentSection({postId, commentLocked, refreshKey = 0, onCountCh
 
   const refreshComments = comments.refresh;
   useEffect(() => { if (refreshKey > 0) refreshComments(); }, [refreshKey, refreshComments]); // parent pull-to-refresh
-  useEffect(() => { if (comments.hasLoaded && comments.mode === 'ready' && !comments.error) onCountChange?.(comments.total); }, [comments.total, comments.hasLoaded, comments.mode, comments.error, onCountChange]);
+  useEffect(() => { if (comments.count !== null && comments.mode === 'ready' && !comments.error) onCountChange?.(comments.count); }, [comments.count, comments.mode, comments.error, onCountChange]);
   useEffect(() => { setDraft(''); setTarget(null); setEditing(null); setActionError(''); }, [postId]);
 
   const clearMode = () => { setTarget(null); setEditing(null); setDraft(''); };
@@ -66,6 +66,17 @@ export function CommentSection({postId, commentLocked, refreshKey = 0, onCountCh
     setActionError('');
     try { await action(); } catch (failure) { setActionError(`${title}: ${errorMessage(failure)}`); }
   };
+  // Each PATCH toggles is_hidden; it is never retried automatically (outcome may be unknown).
+  const toggleHide = (comment: Comment) => {
+    const run = () => perform(() => comments.toggleHide(comment.id), 'Không thể đổi trạng thái bình luận');
+    if (comment.hidden) { run(); return; }
+    Alert.alert('Ẩn bình luận?', isAdmin
+      ? 'Bình luận sẽ không còn hiển thị công khai.'
+      : 'Bình luận sẽ không còn hiển thị công khai. Sau khi ẩn, chỉ Admin có thể hiện lại từ Quản lý bình luận.', [
+      {text:'Hủy',style:'cancel'},
+      {text:'Ẩn',style:'destructive',onPress:run},
+    ]);
+  };
   const remove = (comment: Comment) => Alert.alert('Xóa bình luận?', 'Thao tác này không thể hoàn tác.', [
     {text:'Hủy',style:'cancel'},
     {text:'Xóa',style:'destructive',onPress:() => perform(() => comments.remove(comment.id), 'Không thể xóa bình luận')},
@@ -73,7 +84,8 @@ export function CommentSection({postId, commentLocked, refreshKey = 0, onCountCh
 
   return <View style={styles.section}>
     <View style={styles.headerRow}>
-      <Text accessibilityRole="header" style={type.heading}>{comments.hasLoaded ? `Bình luận (${comments.total})` : 'Bình luận'}</Text>
+      <Text accessibilityRole="header" style={type.heading}>{comments.count !== null ? `Bình luận (${comments.count})` : 'Bình luận'}</Text>
+      {comments.hasLoaded && comments.count === null && <Text style={type.small}>{`Đã tải ${comments.loadedRoots}/${comments.total} bình luận gốc`}</Text>}
       {statusMeta && (
         <Text
           accessibilityLabel={`Trạng thái kết nối: ${statusMeta.label}`}
@@ -92,11 +104,11 @@ export function CommentSection({postId, commentLocked, refreshKey = 0, onCountCh
     {comments.mode === 'initial' && <ActivityIndicator accessibilityLabel="Đang tải bình luận" color={colors.accent} />}
     {comments.error && <View><Text style={styles.error}>{comments.error}</Text><TextButton label="Thử lại bình luận" onPress={comments.retry} /></View>}
     {comments.mode !== 'initial' && comments.items.length === 0 && !comments.error && <Text style={type.muted}>Chưa có bình luận.</Text>}
-    {comments.items.map(comment => <CommentItem key={String(comment.id)} comment={comment} viewerId={viewerId} isAdmin={isAdmin} locked={commentLocked}
+    {comments.items.map(comment => <CommentItem key={String(comment.id)} comment={comment} viewerId={viewerId} isAdmin={isAdmin} postAuthorId={postAuthorId} locked={commentLocked} busy={comments.busy}
       onReply={item => {setEditing(null);setTarget(item);setDraft('');}}
       onEdit={item => {setTarget(null);setEditing(item);setDraft(item.content);}}
       onDelete={remove}
-      onHide={item => perform(() => comments.toggleHide(item.id), 'Không thể đổi trạng thái bình luận')}
+      onHide={toggleHide}
       onReport={setReporting} />)}
     {comments.mode === 'more' && <ActivityIndicator color={colors.accent} />}
     {comments.hasNext && comments.mode !== 'more' && !comments.error && <TextButton label="Tải thêm bình luận" onPress={comments.loadMore} />}

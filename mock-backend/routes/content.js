@@ -64,14 +64,19 @@ router.post('/categories', requireAuth, (req, res) => {
   if (database().categories.some(item => item.name.toLocaleLowerCase('vi') === name.toLocaleLowerCase('vi'))) {
     return error(res, 409, 'Danh mục đã tồn tại.');
   }
+  const now = new Date().toISOString();
   const category = {
     id: Math.max(0, ...database().categories.map(item => item.id)) + 1,
     name,
     slug: slugFor(name),
     description: body.description ?? null,
+    created_at: now,
+    updated_at: now,
   };
   database().categories.push(category);
-  res.status(201).json({ category: categoryView(category) });
+  // Production contract (verified 2026-12-22 via GET /api/categories/ai): the stored
+  // row is returned without post_count; post_count is only computed by GET /categories.
+  res.status(201).json({ category });
 });
 
 router.post('/posts', requireAuth, (req, res) => {

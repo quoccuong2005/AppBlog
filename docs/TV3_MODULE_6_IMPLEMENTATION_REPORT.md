@@ -78,3 +78,7 @@ The report flow now shows success only when `comments.report()` returns `true`. 
 ## Integration with merged TV2 PR #8
 
 After PR #8 and PR #9 merged into main at `970dd245b78f1fb2438fd9eff9743a580af46226`, merging `origin/main` produced one content conflict in `PostDetailScreen.tsx`. The integration keeps TV2's nullable `comment_count` model and Module 6's `CommentSection`. Before a successful Comments GET, the detail title reads “Bình luận”; after success it displays the server total, including a real zero. `PostCard` omits the count when it is unknown instead of showing a fabricated zero. The TV2 feed API and screen tests remain in place; a Module 6 regression test covers loading versus successful empty comments.
+
+## Final status note (Module 9 audit)
+
+The earlier follow-up wording above is historical. The user subsequently accepted Module 6 on Production with 25/25 checks. Module 9 retains that acceptance while separately tracking reply-to-reply as a requirement gap pending Backend permission evidence.

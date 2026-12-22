@@ -11,9 +11,22 @@ type Load<T> = (
 ) => Promise<Page<T>>;
 type Mode = 'loading' | 'refreshing' | 'more' | 'ready';
 
+function uniqueById<T extends { id: EntityId }>(items: T[]): T[] {
+  const seen = new Set<string>();
+  return items.filter(item => {
+    const key = String(item.id);
+    if (seen.has(key)) {
+      return false;
+    }
+    seen.add(key);
+    return true;
+  });
+}
+
 export function usePagedList<T extends { id: EntityId }>(
   load: Load<T>,
   query = '',
+  pageSize = LIMIT,
 ) {
   const [items, setItems] = useState<T[]>([]);
   const [mode, setMode] = useState<Mode>('loading');
@@ -37,20 +50,18 @@ export function usePagedList<T extends { id: EntityId }>(
       setError('');
       setFailedMode(null);
       try {
-        const result = await load(page, LIMIT, query, controller.signal);
+        const result = await load(page, pageSize, query, controller.signal);
         if (controller.signal.aborted) {
           return;
         }
-        cursor.current = { page, hasNext: result.hasNext };
+        // An empty page always stops paging, whatever the adapter reported.
+        cursor.current = { page, hasNext: result.hasNext && result.items.length > 0 };
         setItems(previous => {
           if (page === 1) {
-            return result.items;
+            return uniqueById(result.items);
           }
           const known = new Set(previous.map(item => String(item.id)));
-          return [
-            ...previous,
-            ...result.items.filter(item => !known.has(String(item.id))),
-          ];
+          return [...previous, ...uniqueById(result.items).filter(item => !known.has(String(item.id)))];
         });
       } catch (failure) {
         if (!controller.signal.aborted) {
@@ -64,7 +75,7 @@ export function usePagedList<T extends { id: EntityId }>(
         }
       }
     },
-    [load, query],
+    [load, query, pageSize],
   );
 
   useEffect(() => {

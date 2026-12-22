@@ -152,6 +152,36 @@ test('rejoins room and triggers REST sync on reconnect', async () => {
   await ReactTestRenderer.act(async () => tree.unmount());
 });
 
+test('falls back to one REST sync while the socket cannot connect (Simulator acceptance 2026-12-22)', async () => {
+  mockSocket.connect = jest.fn(() => {});
+  const callbacks = makeCallbacks();
+  let tree!: ReactTestRenderer.ReactTestRenderer;
+  await ReactTestRenderer.act(async () => {
+    tree = ReactTestRenderer.create(<Harness postId={9} callbacks={callbacks} />);
+  });
+  expect(callbacks.onReconnectSync).not.toHaveBeenCalled();
+  await ReactTestRenderer.act(async () => {
+    mockSocket.trigger('connect_error', new Error('websocket error'));
+    mockSocket.trigger('connect_error', new Error('websocket error'));
+    mockSocket.trigger('connect_error', new Error('websocket error'));
+  });
+  expect(lastStatus).toBe('reconnecting');
+  expect(callbacks.onReconnectSync).toHaveBeenCalledTimes(1);
+  await ReactTestRenderer.act(async () => {
+    mockSocket.connected = true;
+    mockSocket.trigger('connect');
+  });
+  expect(lastStatus).toBe('connected');
+  expect(callbacks.onReconnectSync).toHaveBeenCalledTimes(2);
+  await ReactTestRenderer.act(async () => {
+    mockSocket.connected = false;
+    mockSocket.trigger('disconnect', 'transport close');
+    mockSocket.trigger('connect_error', new Error('websocket error'));
+  });
+  expect(callbacks.onReconnectSync).toHaveBeenCalledTimes(3);
+  await ReactTestRenderer.act(async () => tree.unmount());
+});
+
 test('leaves old post room on postId switch and ignores stale callbacks', async () => {
   const callbacks = makeCallbacks();
   let tree!: ReactTestRenderer.ReactTestRenderer;

@@ -404,7 +404,7 @@ export function PostDetailScreen({
           </View>
         )}
 
-        <CommentSection key={post.id} postId={post.id} commentLocked={post.comment_locked}
+        <CommentSection key={post.id} postId={post.id} postAuthorId={post.author_id} commentLocked={post.comment_locked}
           refreshKey={commentsRefreshKey}
           onCountChange={count => setPost(current => current && current.comment_count !== count ? {...current, comment_count: count} : current)} />
       </ScrollView>

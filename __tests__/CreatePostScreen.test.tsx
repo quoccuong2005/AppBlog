@@ -4,7 +4,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import ReactTestRenderer from 'react-test-renderer';
 import { AxiosError } from 'axios';
-import { categoryApi } from '../src/api/category.api';
+import { CategoryCreatedUnsyncedError, categoryApi } from '../src/api/category.api';
 import { postApi } from '../src/api/post.api';
 import type { Category, Post } from '../src/api/content.models';
 import { Button, Field, TextButton } from '../src/components/ui';
@@ -68,7 +68,7 @@ async function choose(name: string) {
 
 beforeEach(() => {
   jest.spyOn(categoryApi, 'list').mockResolvedValue([category]);
-  jest.spyOn(categoryApi, 'create').mockResolvedValue(second);
+  jest.spyOn(categoryApi, 'create').mockResolvedValue({ category: second, categories: [category, second] });
   jest.spyOn(postApi, 'create').mockResolvedValue(post);
 });
 
@@ -98,6 +98,21 @@ test('requires title, content and category before calling API', async () => {
   await press('Gửi bài chờ duyệt');
   expect(text()).toContain('Vui lòng chọn danh mục');
   expect(postApi.create).not.toHaveBeenCalled();
+});
+
+test('a validation error clears once the user edits the field (Simulator acceptance 2026-12-22)', async () => {
+  await render();
+  await change('Tiêu đề *', 'Bài mới');
+  await press('Gửi bài chờ duyệt');
+  expect(text()).toContain('Vui lòng nhập nội dung');
+  await change('Nội dung *', 'Nội dung');
+  expect(text()).not.toContain('Vui lòng nhập nội dung');
+  await change('Nội dung *', 'Nội dung');
+  await press('Gửi bài chờ duyệt');
+  expect(text()).toContain('Vui lòng chọn danh mục');
+  await choose('Technology');
+  expect(text()).not.toContain('Vui lòng chọn danh mục');
+  expect(field('Tiêu đề *').props.value).toBe('Bài mới');
 });
 
 test('validates thumbnail and submits the selected category ID', async () => {
@@ -130,6 +145,45 @@ test('creates a category, adds it to options and selects it', async () => {
   const option = screen.root.findAllByProps({ accessibilityLabel: 'Chọn danh mục Du lịch' })[0];
   expect(option?.props.accessibilityState.selected).toBe(true);
   expect(field('Tên danh mục mới')).toBeUndefined();
+  expect(text()).toContain('Đã tạo và chọn danh mục "Du lịch".');
+  expect(categoryApi.create).toHaveBeenCalledTimes(1);
+});
+
+test('keeps title, content and cover URL while creating a category, then submits its real ID', async () => {
+  await render();
+  await change('Tiêu đề *', 'Bài giữ nguyên');
+  await change('Nội dung *', 'Nội dung giữ nguyên');
+  await change('URL ảnh bìa', 'https://example.com/cover.jpg');
+  const toggle = screen.root.findAllByType(TextButton).find(node => node.props.label === 'Tạo mới');
+  await ReactTestRenderer.act(async () => toggle?.props.onPress());
+  await change('Tên danh mục mới', 'Du lịch');
+  await press('Lưu danh mục');
+  expect(field('Tiêu đề *').props.value).toBe('Bài giữ nguyên');
+  expect(field('Nội dung *').props.value).toBe('Nội dung giữ nguyên');
+  expect(field('URL ảnh bìa').props.value).toBe('https://example.com/cover.jpg');
+  await press('Gửi bài chờ duyệt');
+  expect(postApi.create).toHaveBeenCalledWith({
+    title: 'Bài giữ nguyên', content: 'Nội dung giữ nguyên', category_id: 6,
+    thumbnail: 'https://example.com/cover.jpg',
+  });
+});
+
+test('saved-but-unsynced category is never re-POSTed and is selected after manual reload', async () => {
+  jest.mocked(categoryApi.create).mockRejectedValueOnce(new CategoryCreatedUnsyncedError('Du lịch'));
+  jest.mocked(categoryApi.list).mockResolvedValueOnce([category]).mockResolvedValueOnce([category, second]);
+  await render();
+  const toggle = screen.root.findAllByType(TextButton).find(node => node.props.label === 'Tạo mới');
+  await ReactTestRenderer.act(async () => toggle?.props.onPress());
+  await change('Tên danh mục mới', 'Du lịch');
+  await press('Lưu danh mục');
+  expect(text()).toContain('Đã tạo danh mục "Du lịch" nhưng chưa tải lại được danh sách');
+  expect(field('Tên danh mục mới').props.value).toBe('');
+  const reloadButton = screen.root.findAllByType(TextButton).find(node => node.props.label === 'Tải lại danh mục');
+  await ReactTestRenderer.act(async () => reloadButton?.props.onPress());
+  const option = screen.root.findAllByProps({ accessibilityLabel: 'Chọn danh mục Du lịch' })[0];
+  expect(option?.props.accessibilityState.selected).toBe(true);
+  expect(text()).toContain('Đã tạo và chọn danh mục "Du lịch".');
+  expect(categoryApi.create).toHaveBeenCalledTimes(1);
 });
 
 test('shows duplicate category error without inserting a local category and auto-selects existing', async () => {
@@ -141,7 +195,7 @@ test('shows duplicate category error without inserting a local category and auto
   await ReactTestRenderer.act(async () => toggle?.props.onPress());
   await change('Tên danh mục mới', 'Technology');
   await press('Lưu danh mục');
-  expect(text()).toContain('Danh mục này đã tồn tại');
+  expect(text()).toContain('Danh mục "Technology" đã có sẵn và đã được chọn.');
   const techOptions = screen.root.findAllByProps({ accessibilityLabel: 'Chọn danh mục Technology' })
     .filter(node => typeof node.props.onPress === 'function');
   expect(techOptions).toHaveLength(1);

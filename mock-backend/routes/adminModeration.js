@@ -46,7 +46,7 @@ router.patch('/admin/reports/:id/resolve',(req,res)=>{
    const target=database().comments.find(item=>item.id===report.target_id);if(!target)return fail(res,404,'Bình luận không tồn tại.');
    if(action==='hide_comment')target.is_hidden=true;
    else removeComment(target.id);
-   req.app.locals.emitPostEvent?.(target.post_id,'delete_comment',{id:target.id});
+   // Contract d20f099: report resolution emits no Socket.IO event.
   }
  }
  report.status=action==='dismiss'?'dismissed':'resolved';report.admin_note=req.body.admin_note?.trim()||null;report.resolved_at=new Date().toISOString();
@@ -62,7 +62,7 @@ router.get('/admin/comments',(req,res)=>{
 router.delete('/admin/comments/:id',(req,res)=>{
  const id=positive(req.params.id);if(!id)return fail(res,400,'ID không hợp lệ.');
  const target=removeComment(id);if(!target)return fail(res,404,'Không tìm thấy bình luận.');
- req.app.locals.emitPostEvent?.(target.post_id,'delete_comment',{id:target.id});
+ // Contract d20f099: /admin/comments endpoints emit no Socket.IO event.
  res.json({message:'Đã xóa bình luận.'});
 });
 module.exports=router;

@@ -85,6 +85,16 @@ export function useCommentSocket(
     const sessionId = ++sessionRef.current;
     const isCurrent = () => sessionRef.current === sessionId;
     let joined = false;
+    // REST fallback: if the socket cannot (re)connect, the screen would stay stale
+    // until it does. Sync once per outage via REST; a later connect syncs again.
+    let restFallbackDone = false;
+    const restFallback = () => {
+      if (restFallbackDone) {
+        return;
+      }
+      restFallbackDone = true;
+      callbacksRef.current.onReconnectSync();
+    };
     // Every new room session (including first join and blur -> focus) needs a
     // REST snapshot after joining. useComments coalesces this with in-flight GETs.
     needsSyncOnConnectRef.current = true;
@@ -98,6 +108,7 @@ export function useCommentSocket(
       }
       socket.emit('join_post', postId);
       joined = true;
+      restFallbackDone = false;
       setStatus('connected');
       if (needsSyncOnConnectRef.current) {
         needsSyncOnConnectRef.current = false;
@@ -124,6 +135,7 @@ export function useCommentSocket(
       }
       needsSyncOnConnectRef.current = true;
       setStatus('reconnecting');
+      restFallback();
     };
 
     const handleReconnectFailed = () => {
