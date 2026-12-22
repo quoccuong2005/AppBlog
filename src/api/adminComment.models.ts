@@ -31,6 +31,6 @@ export function parseAdminComment(value: unknown): AdminComment {
   };
 }
 export function parseAdminCommentsPage(value: unknown, page: number, limit: number): Page<AdminComment> {
-  const result = parsePage<unknown>(value, 'comments', page, limit);
+  const result = parsePage<unknown>(value, 'comments', page, limit, {stopOnShortPage: true});
   return {items: result.items.map(parseAdminComment), hasNext: result.hasNext};
 }

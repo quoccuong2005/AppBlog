@@ -36,7 +36,7 @@ export function parseCategory(value: unknown): Category {
 
 /** Case/space-insensitive key used by Backend to reject duplicate category names. */
 export function categoryNameKey(name: string): string {
-  return name.trim().toLocaleLowerCase('vi');
+  return name.trim().replace(/\s+/g, ' ').normalize('NFC').toLocaleLowerCase('vi');
 }
 
 function positiveId(value: unknown): number | null {

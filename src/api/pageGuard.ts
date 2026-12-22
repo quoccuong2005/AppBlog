@@ -10,13 +10,3 @@ export function guardedHasNext(rawCount: number, page: number, limit: number, to
   const count = Number(total);
   return Number.isFinite(count) ? page * limit < count : true;
 }
-
-export function rawArrayLength(data: unknown, key: string): number {
-  if (!data || typeof data !== 'object') return 0;
-  const value = (data as Record<string, unknown>)[key];
-  return Array.isArray(value) ? value.length : 0;
-}
-
-export function rawTotal(data: unknown): unknown {
-  return data && typeof data === 'object' ? (data as Record<string, unknown>).total : undefined;
-}

@@ -8,6 +8,7 @@ import {useComments} from '../src/hooks/useComments';
 import {useAuth} from '../src/auth/AuthContext';
 
 jest.mock('../src/hooks/useComments', () => ({useComments: jest.fn()}));
+jest.mock('../src/hooks/useCommentSocket', () => ({useCommentSocket: () => 'idle'}));
 jest.mock('../src/auth/AuthContext', () => ({useAuth: jest.fn()}));
 const sample = {id:1,postId:9,parentId:null,authorId:7,authorName:'Author',authorAvatar:null,content:'Hi',createdAt:null,updatedAt:null,hidden:false,replies:[{id:2,postId:9,parentId:1,authorId:8,authorName:'Reply',authorAvatar:null,content:'Hello',createdAt:null,updatedAt:null,hidden:false,replies:[]}]};
 const state = () => ({items:[sample],total:2,count:2 as number|null,loadedRoots:1,hasLoaded:true,mode:'ready',error:'',busy:false,refresh:jest.fn(),retry:jest.fn(),loadMore:jest.fn(),hasNext:false,create:jest.fn().mockResolvedValue(true),edit:jest.fn().mockResolvedValue(true),remove:jest.fn().mockResolvedValue(true),toggleHide:jest.fn().mockResolvedValue(true),report:jest.fn().mockResolvedValue(true)});

@@ -42,3 +42,11 @@ test('liked posts stop on a short page although total (non-approved likes) claim
  expect((await likedPostApi.list(2,10,signal)).hasNext).toBe(false);
  expect((await likedPostApi.list(3,10,signal)).hasNext).toBe(false);
 });
+
+test('admin lists preserve pagination metadata in data envelopes',async()=>{
+ jest.spyOn(apiClient,'get')
+  .mockResolvedValueOnce({data:{data:{reports:[report(1)],pagination:{total_pages:3}}}})
+  .mockResolvedValueOnce({data:{data:{comments:[comment(1)],pagination:{total:2,limit:1}}}});
+ expect((await adminReportApi.list(1,20,'pending',signal)).hasNext).toBe(true);
+ expect((await adminCommentApi.list(1,20,'9',signal)).hasNext).toBe(true);
+});

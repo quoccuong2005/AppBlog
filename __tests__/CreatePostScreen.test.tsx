@@ -186,7 +186,7 @@ test('saved-but-unsynced category is never re-POSTed and is selected after manua
   expect(categoryApi.create).toHaveBeenCalledTimes(1);
 });
 
-test('shows duplicate category error without inserting a local category and auto-selects existing', async () => {
+test('selects the existing category on 409 without inserting a duplicate', async () => {
   jest.mocked(categoryApi.create).mockRejectedValueOnce(
     Object.assign(new AxiosError('Conflict'), { response: { status: 409 } }),
   );
@@ -203,7 +203,7 @@ test('shows duplicate category error without inserting a local category and auto
 });
 
 test('reloads and auto-selects remote category on 409 when missing from local state', async () => {
-  const remoteCat: Category = { id: 7, name: 'AI', slug: 'ai', description: null, post_count: 1 };
+  const remoteCat: Category = { id: 7, name: 'Trí tuệ', slug: 'tri-tue', description: null, post_count: 1 };
   jest.mocked(categoryApi.list)
     .mockResolvedValueOnce([category])
     .mockResolvedValueOnce([category, remoteCat]);
@@ -213,10 +213,10 @@ test('reloads and auto-selects remote category on 409 when missing from local st
   await render();
   const toggle = screen.root.findAllByType(TextButton).find(node => node.props.label === 'Tạo mới');
   await ReactTestRenderer.act(async () => toggle?.props.onPress());
-  await change('Tên danh mục mới', 'ai');
+  await change('Tên danh mục mới', 'TRÍ   TUỆ'.normalize('NFD'));
   await press('Lưu danh mục');
   expect(categoryApi.list).toHaveBeenCalledTimes(2);
-  const aiOption = screen.root.findAllByProps({ accessibilityLabel: 'Chọn danh mục AI' })[0];
+  const aiOption = screen.root.findAllByProps({ accessibilityLabel: 'Chọn danh mục Trí tuệ' })[0];
   expect(aiOption.props.accessibilityState.selected).toBe(true);
   await change('Tiêu đề *', 'Bài AI');
   await change('Nội dung *', 'Nội dung AI');

@@ -67,6 +67,7 @@ export function parsePage<T>(
   key: string,
   page: number,
   limit: number,
+  { stopOnShortPage = false } = {},
 ): Page<T> {
   const data = responseData(value);
   const payload = record(data);
@@ -80,11 +81,15 @@ export function parsePage<T>(
     payload.totalPages ?? pagination.totalPages ?? pagination.total_pages,
   );
   const pageSize = Number(payload.limit ?? pagination.limit) || limit;
-  const hasNext = Number.isFinite(totalPages)
+  const hasPageCount = Number.isFinite(totalPages);
+  const hasMore = hasPageCount
     ? page < totalPages
     : Number.isFinite(total)
     ? page * pageSize < total
     : items.length >= pageSize;
+  // A short page can override a stale total when the API gives no page count.
+  const hasNext = hasMore && (!stopOnShortPage ||
+    (items.length > 0 && (hasPageCount || items.length >= pageSize)));
   return { items: items as T[], hasNext };
 }
 

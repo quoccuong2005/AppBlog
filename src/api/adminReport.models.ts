@@ -50,7 +50,7 @@ export function parseAdminReport(value: unknown): AdminReport {
   };
 }
 export function parseAdminReportsPage(value: unknown, page: number, limit: number): Page<AdminReport> {
-  const result = parsePage<unknown>(value, 'reports', page, limit);
+  const result = parsePage<unknown>(value, 'reports', page, limit, {stopOnShortPage: true});
   return {items: result.items.map(parseAdminReport), hasNext: result.hasNext};
 }
 export function actionsForReport(type: ReportTargetType): ResolveAction[] {
