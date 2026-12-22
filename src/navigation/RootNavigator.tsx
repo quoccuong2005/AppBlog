@@ -31,6 +31,7 @@ import {
 import { CreatePostScreen } from '../screens/CreatePostScreen';
 import { EditPostScreen } from '../screens/EditPostScreen';
 import { MyPostsScreen } from '../screens/MyPostsScreen';
+import { LikedPostsScreen } from '../screens/LikedPostsScreen';
 import { NotificationsScreen } from '../screens/NotificationsScreen';
 import { AuthorProfileScreen } from '../screens/profile/AuthorProfileScreen';
 import {
@@ -207,6 +208,7 @@ export function RootNavigator() {
             <Root.Screen name="AuthorProfile" component={AuthorProfileScreen} />
             <Root.Screen name="EditPost" component={EditPostScreen} />
             <Root.Screen name="MyPosts" component={MyPostsScreen} />
+            <Root.Screen name="LikedPosts" component={LikedPostsScreen} />
             <Root.Screen
               name="ChangePassword"
               component={ChangePasswordScreen}

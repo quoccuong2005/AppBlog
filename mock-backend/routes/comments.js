@@ -17,14 +17,17 @@ router.get('/posts/:postId/comments', (req, res) => {
   const page = req.query.page === undefined ? 1 : positive(req.query.page);
   const limit = req.query.limit === undefined ? 20 : positive(req.query.limit);
   if (!page || !limit || limit > 100) return fail(res, 400, 'Phân trang không hợp lệ.');
-  const all = database().comments.filter(item => item.post_id === target.id);
-  const roots = all.filter(item => !item.parent_id || !all.some(parent => parent.id === item.parent_id));
+  // Contract d20f099: hidden comments are not public; total counts visible roots;
+  // order created_at ASC, id ASC; envelope {comments,total,page}.
+  const order = (a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id;
+  const all = database().comments.filter(item => item.post_id === target.id && !item.is_hidden).sort(order);
+  const roots = all.filter(item => !item.parent_id);
   const nested = (item, trail = new Set()) => {
     if (trail.has(item.id)) return null;
     const next = new Set(trail); next.add(item.id);
     return {...view(item), replies: all.filter(child => child.parent_id === item.id).map(child => nested(child, next)).filter(Boolean)};
   };
-  res.json({comments: roots.slice((page - 1) * limit, page * limit).map(item => nested(item)), total: roots.length, page, limit});
+  res.json({comments: roots.slice((page - 1) * limit, page * limit).map(item => nested(item)), total: roots.length, page});
 });
 router.post('/posts/:postId/comments', requireAuth, (req, res) => {
   const target = post(req.params.postId);
@@ -32,7 +35,8 @@ router.post('/posts/:postId/comments', requireAuth, (req, res) => {
   if (target.comment_locked) return fail(res, 403, 'Bình luận đã bị khóa.');
   if (!validText(req.body?.content)) return fail(res, 400, 'Nội dung không hợp lệ.');
   const parent = req.body.parent_id === undefined ? null : comment(req.body.parent_id);
-  if (req.body.parent_id !== undefined && (!parent || parent.post_id !== target.id || parent.parent_id !== null)) return fail(res, 400, 'Comment cha không hợp lệ.');
+  // Contract d20f099: any depth; parent must belong to the same post and not be hidden.
+  if (req.body.parent_id !== undefined && (!parent || parent.post_id !== target.id || parent.is_hidden)) return fail(res, 400, 'Comment cha không hợp lệ.');
   const now = new Date().toISOString();
   const item = {id: Math.max(0,...database().comments.map(entry => entry.id)) + 1, post_id: target.id, user_id: req.user.id, parent_id: parent?.id ?? null, content: req.body.content.trim(), is_hidden: false, created_at: now, updated_at: now};
   database().comments.push(item);
@@ -70,7 +74,9 @@ router.delete('/comments/:id', requireAuth, (req, res) => {
 router.patch('/comments/:id/hide', requireAuth, (req, res) => {
   const item = comment(req.params.id);
   if (!item) return fail(res, 404, 'Không tìm thấy bình luận.');
-  if (req.user.role !== 'admin') return fail(res, 403, 'Chỉ admin được ẩn bình luận.');
+  // Contract d20f099: comment author, post author or admin; each call toggles is_hidden.
+  const owner = database().posts.find(entry => entry.id === item.post_id);
+  if (item.user_id !== req.user.id && owner?.author_id !== req.user.id && req.user.role !== 'admin') return fail(res, 403, 'Không có quyền ẩn bình luận.');
   item.is_hidden = !item.is_hidden; item.updated_at = new Date().toISOString();
   req.app.locals.emitPostEvent?.(item.post_id, item.is_hidden ? 'delete_comment' : 'show_comment', {id: item.id});
   return res.json({comment: view(item)});

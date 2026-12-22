@@ -99,3 +99,27 @@ test('two clients in the same room receive comment lifecycle events and other ro
     assert.deepEqual(events2.map(e => e.name), ['new_comment', 'update_comment', 'delete_comment', 'show_comment', 'delete_comment']);
     assert.equal(otherEvents.length, 0);
   }));
+
+test('d20f099: /admin/comments delete and report resolution emit no Socket.IO event', async () =>
+  withSocketServer(async ({ connectClient, request, user, admin }) => {
+    const client = await connectClient(1);
+    const events = [];
+    for (const name of ['new_comment', 'update_comment', 'delete_comment', 'show_comment']) {
+      client.on(name, payload => events.push({ name, payload }));
+    }
+    const { database } = require('../database');
+    const now = new Date().toISOString();
+    const nextId = () => Math.max(0, ...database().comments.map(item => item.id)) + 1;
+    const a = { id: nextId(), post_id: 1, user_id: 1, parent_id: null, content: 'a', is_hidden: false, created_at: now, updated_at: now };
+    database().comments.push(a);
+    const b = { ...a, id: nextId(), content: 'b' };
+    database().comments.push(b);
+    assert.equal((await request(`/admin/comments/${a.id}`, { method: 'DELETE', token: admin })).status, 200);
+    const reported = await request(`/comments/${b.id}/report`, { method: 'POST', token: admin, body: { reason: 'spam' } });
+    assert.equal(reported.status, 201);
+    const resolved = await request(`/admin/reports/${reported.data.report.id}/resolve`, { method: 'PATCH', token: admin, body: { action: 'hide_comment' } });
+    assert.equal(resolved.status, 200);
+    await new Promise(r => setTimeout(r, 80));
+    assert.deepEqual(events, []);
+    assert.ok(user);
+  }));

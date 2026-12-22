@@ -57,6 +57,15 @@ export function PostForm({
   const [success, setSuccess] = useState('');
   const submission = useSubmission();
   const locked = disabled || submission.busy;
+  /** A validation/server error is about the previous attempt: drop it as soon as the user edits. */
+  const edited =
+    <T,>(setter: (value: T) => void) =>
+    (value: T) => {
+      setter(value);
+      if (!submission.busy && submission.error) {
+        submission.setError('');
+      }
+    };
 
   function handlePress() {
     if (disabled) {
@@ -105,7 +114,7 @@ export function PostForm({
         label="Tiêu đề *"
         placeholder="Đặt một tiêu đề hấp dẫn"
         value={title}
-        onChangeText={setTitle}
+        onChangeText={edited(setTitle)}
         editable={!locked}
         maxLength={200}
       />
@@ -123,7 +132,7 @@ export function PostForm({
             : 'Bắt đầu viết câu chuyện của bạn...')
         }
         value={content}
-        onChangeText={setContent}
+        onChangeText={edited(setContent)}
         editable={!locked}
         multiline
         style={styles.contentInput}
@@ -132,7 +141,7 @@ export function PostForm({
         label="URL ảnh bìa"
         placeholder="https://example.com/cover.jpg"
         value={thumbnail}
-        onChangeText={setThumbnail}
+        onChangeText={edited(setThumbnail)}
         editable={!locked}
         autoCapitalize="none"
         autoCorrect={false}
@@ -143,7 +152,7 @@ export function PostForm({
         initialCategoryName={initialCategoryName}
         onSelect={category => {
           if (!locked) {
-            setCategoryId(category.id);
+            edited(setCategoryId)(category.id);
           }
         }}
       />

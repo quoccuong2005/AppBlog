@@ -23,6 +23,8 @@ export interface CommentPage {
 export type CreateCommentRequest = {content: string; parent_id?: EntityId};
 export type EditCommentRequest = {content: string};
 export type ReportCommentRequest = {reason: string};
+/** Backend d20f099 sets no depth limit; this only guards against malformed/cyclic data. */
+const MAX_COMMENT_DEPTH = 100;
 export const commentKey = (id: EntityId) => String(id);
 
 function entityId(value: unknown): EntityId | null {
@@ -38,7 +40,7 @@ export function parseComment(value: unknown, seen = new Set<string>(), depth = 0
   const raw = record(value);
   const id = entityId(raw.id);
   const hidden = raw.is_hidden === true || raw.is_hidden === 1 || raw.status === 'hidden';
-  if (id === null || (typeof raw.content !== 'string' && !hidden) || depth > 12) {
+  if (id === null || (typeof raw.content !== 'string' && !hidden) || depth > MAX_COMMENT_DEPTH) {
     throw new Error('Máy chủ trả về bình luận không hợp lệ.');
   }
   if (seen.has(commentKey(id))) return null;
@@ -71,7 +73,8 @@ export function parseCommentPage(value: unknown, requestedPage: number, requeste
   const resolvedPage = Number.isSafeInteger(page) && page > 0 ? page : requestedPage;
   const resolvedLimit = Number.isSafeInteger(limit) && limit > 0 ? limit : requestedLimit;
   const resolvedTotal = Number.isSafeInteger(total) && total >= 0 ? total : items.length;
-  return { items, total: resolvedTotal, page: resolvedPage, limit: resolvedLimit, hasNext: resolvedPage * resolvedLimit < resolvedTotal };
+  return { items, total: resolvedTotal, page: resolvedPage, limit: resolvedLimit, // An empty page always ends paging, so a stale total can never cause a GET loop.
+    hasNext: items.length > 0 && resolvedPage * resolvedLimit < resolvedTotal };
 }
 
 export function dedupeComments(items: Comment[]): Comment[] {

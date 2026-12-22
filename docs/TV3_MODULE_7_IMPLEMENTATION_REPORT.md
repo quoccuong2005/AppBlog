@@ -31,3 +31,7 @@ Các regression tests bổ sung kiểm tra REST GET sau lần join đầu và sa
 - **Giới hạn đã ghi nhận (ngoài phạm vi TV3 Mobile)**:
   - Web phải reload mới thấy comment được tạo từ Mobile. Nguyên nhân chiều Mobile → Web chưa được xác minh (không sửa Web hoặc Backend vì ngoài phạm vi TV3 Mobile).
   - **Không** tuyên bố realtime hai chiều Web–Mobile đã PASS; chỉ xác nhận luồng nhận realtime & REST sync trên **TV3 Mobile** đã đạt nghiệm thu.
+
+## Final status note (Module 9 audit)
+
+Module 7's Mobile realtime and REST synchronization acceptance remains valid as described above. Production admin moderation event emission and Web refresh behavior remain separate unverified/out-of-scope points in the Module 9 matrix.

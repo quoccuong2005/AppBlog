@@ -1,4 +1,4 @@
-import React, {useCallback, useState} from 'react';
+import React, {useCallback, useRef, useState} from 'react';
 import {ActivityIndicator, Alert, FlatList, StyleSheet, Text, View} from 'react-native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {adminReportApi} from '../../api/adminReport.api';
@@ -14,12 +14,15 @@ import {timeAgo} from '../../utils/postFormat';
 
 type Filter = ReportStatus | 'all';
 const filters: Array<{key:Filter; label:string}> = [{key:'pending',label:'Chờ xử lý'},{key:'resolved',label:'Đã xử lý'},{key:'dismissed',label:'Đã bỏ qua'},{key:'all',label:'Tất cả'}];
+const statusLabels: Record<ReportStatus,string> = {pending:'Chờ xử lý',resolved:'Đã xử lý',dismissed:'Đã bỏ qua'};
 const labels: Record<ResolveAction,string> = {dismiss:'Bỏ qua báo cáo',hide_post:'Ẩn bài viết',delete_post:'Xóa bài viết',hide_comment:'Ẩn bình luận',delete_comment:'Xóa bình luận'};
 
 export function AdminReportsScreen({navigation}: NativeStackScreenProps<AdminStackParams,'AdminReports'>) {
   const {state} = useAuth();
   const isAdmin = state.user?.role === 'admin';
   const [filter,setFilter] = useState<Filter>('pending');
+  const filterRef = useRef(filter);
+  filterRef.current = filter;
   const [selectedId,setSelectedId] = useState<string | null>(null);
   const [note,setNote] = useState('');
   const listLoader = useCallback((page:number,limit:number,query:string,signal:AbortSignal) =>
@@ -35,7 +38,7 @@ export function AdminReportsScreen({navigation}: NativeStackScreenProps<AdminSta
     const run = () => mutation.submit(async () => {
       await adminReportApi.resolve(report.id,{action,...(note.trim()?{admin_note:note.trim()}:{})});
       setSelectedId(null);
-      await list.reload();
+      if (filterRef.current === filter) await list.reload();
     });
     if (action === 'dismiss') {run(); return;}
     Alert.alert(labels[action],`Xác nhận ${labels[action].toLowerCase()} cho báo cáo #${report.id}?`,[
@@ -60,7 +63,7 @@ export function AdminReportsScreen({navigation}: NativeStackScreenProps<AdminSta
       renderItem={({item})=>{const selected=selectedId===String(item.id);return <View style={[shared.card,styles.card]}>
         <Text style={type.title}>{item.targetType==='post'?'Bài viết':'Bình luận'} #{item.targetId}</Text>
         <Text style={type.muted}>Lý do: {item.reason}</Text>
-        <Text style={type.small}>{item.status} · {timeAgo(item.createdAt)}</Text>
+        <Text style={type.small}>{statusLabels[item.status] ?? item.status} · {timeAgo(item.createdAt)}</Text>
         {item.reporterName && <Text style={type.small}>Người báo cáo: {item.reporterName}</Text>}
         <TextButton label={selected?'Thu gọn':'Xem chi tiết báo cáo'} onPress={()=>select(item)}/>
         {selected && <View style={styles.detail}>

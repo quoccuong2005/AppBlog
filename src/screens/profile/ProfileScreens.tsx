@@ -119,6 +119,7 @@ export function UserProfileScreen() {
             icon="file-text"
             onPress={() => navigation.navigate('MyPosts')}
           />
+          <MenuRow title="Bài viết đã thích" detail="Xem lại các bài viết yêu thích" icon="heart" onPress={() => navigation.navigate('LikedPosts')} />
           <MenuRow
             title="Sửa hồ sơ"
             detail="Tên, ảnh đại diện, giới thiệu"

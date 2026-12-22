@@ -1,7 +1,8 @@
-import React, {useCallback, useState} from 'react';
+import React, {useCallback, useRef, useState} from 'react';
 import {ActivityIndicator, Alert, FlatList, StyleSheet, Text, View} from 'react-native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {adminCommentApi} from '../../api/adminComment.api';
+import {commentApi} from '../../api/comment.api';
 import type {AdminComment} from '../../api/adminComment.models';
 import {useAuth} from '../../auth/AuthContext';
 import {LoadingRows} from '../../components/LoadingRows';
@@ -17,6 +18,8 @@ export function AdminCommentsScreen({navigation}:NativeStackScreenProps<AdminSta
   const isAdmin=state.user?.role==='admin';
   const [postInput,setPostInput]=useState('');
   const [postFilter,setPostFilter]=useState('');
+  const postFilterRef=useRef(postFilter);
+  postFilterRef.current=postFilter;
   const listLoader=useCallback((page:number,limit:number,query:string,signal:AbortSignal)=>
     isAdmin?adminCommentApi.list(page,limit,query,signal):Promise.resolve({items:[],hasNext:false}),[isAdmin]);
   const list=usePagedList(listLoader,postFilter);
@@ -25,8 +28,15 @@ export function AdminCommentsScreen({navigation}:NativeStackScreenProps<AdminSta
   const applyFilter=()=>{if(validFilter)setPostFilter(postInput.trim());};
   const remove=(item:AdminComment)=>Alert.alert('Xóa bình luận?',`Bình luận #${item.id} sẽ bị xóa.`,[
     {text:'Hủy',style:'cancel'},
-    {text:'Xóa',style:'destructive',onPress:()=>mutation.submit(async()=>{await adminCommentApi.remove(item.id);await list.reload();})},
+    {text:'Xóa',style:'destructive',onPress:()=>mutation.submit(async()=>{await adminCommentApi.remove(item.id);if(postFilterRef.current===postFilter)await list.reload();})},
   ]);
+  // PATCH /comments/:id/hide toggles is_hidden and emits delete_comment/show_comment to the post room.
+  // Not retried automatically; the list reloads (current filter only) after success.
+  const toggleHide=(item:AdminComment)=>{
+    const run=()=>mutation.submit(async()=>{await commentApi.toggleHide(item.id);if(postFilterRef.current===postFilter)await list.reload();});
+    if(item.hidden){run();return;}
+    Alert.alert('Ẩn bình luận?',`Bình luận #${item.id} sẽ không còn hiển thị công khai.`,[{text:'Hủy',style:'cancel'},{text:'Ẩn',style:'destructive',onPress:run}]);
+  };
   if (!isAdmin) return <Screen title="Quản lý bình luận" back={navigation.goBack} bottom><EmptyState icon="slash" title="Không có quyền truy cập" /></Screen>;
   return <Screen title="Quản lý bình luận" back={navigation.goBack} bottom>
     <FlatList data={list.items} style={shared.contentWidth} contentContainerStyle={shared.list} keyExtractor={item=>String(item.id)}
@@ -47,6 +57,7 @@ export function AdminCommentsScreen({navigation}:NativeStackScreenProps<AdminSta
         {item.postId !== null && <Text style={type.small}>Bài viết #{item.postId}{item.postTitle?` · ${item.postTitle}`:''}</Text>}
         {item.parentId !== null && <Text style={type.small}>Trả lời bình luận #{item.parentId}</Text>}
         <Text style={type.small}>{item.hidden===null?'':item.hidden?'Đã ẩn · ':'Đang hiện · '}{timeAgo(item.createdAt)}</Text>
+        {item.hidden!==null && <TextButton label={item.hidden?`Hiện bình luận #${item.id}`:`Ẩn bình luận #${item.id}`} disabled={mutation.busy} onPress={()=>toggleHide(item)}/>}
         <TextButton label={`Xóa bình luận #${item.id}`} disabled={mutation.busy} onPress={()=>remove(item)}/>
       </View>}
     />
