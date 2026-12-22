@@ -3,7 +3,7 @@ import type { CompositeScreenProps } from '@react-navigation/native';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { CategoryRef, FeedPost } from '../api/feed.models';
-import type { AdminStackParams, MainTabParams, RootStackParams } from './types';
+import type { AdminTabParams, MainTabParams, RootStackParams } from './types';
 
 export type FeedRootParams = {
   /** fallbackPost: dữ liệu từ màn kiểm duyệt khi bài chưa công khai (API công khai trả 404). */
@@ -22,8 +22,8 @@ export type FeedTabProps<T extends keyof MainTabParams> = CompositeScreenProps<
 export type FeedRootProps<T extends keyof FeedRootParams> =
   NativeStackScreenProps<RootStackParams, T>;
 
-export type AdminFeedProps<T extends keyof AdminStackParams> =
+export type AdminFeedProps<T extends keyof AdminTabParams> =
   CompositeScreenProps<
-    NativeStackScreenProps<AdminStackParams, T>,
+    BottomTabScreenProps<AdminTabParams, T>,
     NativeStackScreenProps<RootStackParams>
   >;

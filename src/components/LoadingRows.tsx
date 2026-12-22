@@ -1,48 +1,36 @@
+// Generic list placeholder (icon + two lines) on the shared skeleton pulse.
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { colors } from '../theme';
-import { shared } from './ui';
+import { SkeletonBlock, SkeletonGroup } from '../design/Skeleton';
+import { ev, radius, space } from '../design/tokens';
 
-export function LoadingRows() {
+export function LoadingRows({ count = 3 }: { count?: number }) {
   return (
-    <View
-      accessibilityLabel="Đang tải dữ liệu"
-      accessibilityState={{ busy: true }}
-      accessible
-      style={styles.rows}
-    >
-      {[1, 2, 3].map(row => (
-        <View key={row} style={[shared.card, shared.row]}>
-          <View style={styles.icon} />
+    <SkeletonGroup style={styles.rows}>
+      {Array.from({ length: count }, (_, row) => (
+        <View key={row} style={styles.row}>
+          <SkeletonBlock width={44} height={44} round={22} />
           <View style={styles.text}>
-            <View style={styles.title} />
-            <View style={styles.detail} />
+            <SkeletonBlock width="58%" height={14} />
+            <SkeletonBlock width="88%" height={11} />
           </View>
         </View>
       ))}
-    </View>
+    </SkeletonGroup>
   );
 }
 
 const styles = StyleSheet.create({
-  rows: { gap: 10 },
-  icon: {
-    width: 41,
-    height: 41,
-    borderRadius: 13,
-    backgroundColor: colors.lavender,
+  rows: { gap: space.sm },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    padding: space.md,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: ev.hairline,
+    backgroundColor: ev.surface,
   },
-  text: { flex: 1, gap: 8 },
-  title: {
-    width: '58%',
-    height: 13,
-    borderRadius: 5,
-    backgroundColor: colors.lavender,
-  },
-  detail: {
-    width: '88%',
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: colors.line,
-  },
+  text: { flex: 1, gap: space.xs },
 });

@@ -407,22 +407,26 @@ export function ResetPasswordScreen({ navigation }: Props<'ResetPassword'>) {
 }
 
 const styles = StyleSheet.create({
-  form: { gap: 13 },
+  form: { gap: 16 },
   forgot: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
-    marginTop: -8,
-    marginBottom: -5,
+    marginTop: -10,
+    marginBottom: -6,
   },
   footer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    columnGap: 6,
     justifyContent: 'center',
     alignItems: 'center',
-    borderTopColor: colors.line,
-    borderTopWidth: 1,
-    paddingTop: 5,
+    paddingTop: 4,
   },
-  code: { ...type.mono, letterSpacing: 8, fontSize: 20 },
+  code: {
+    ...type.mono,
+    color: colors.ink,
+    letterSpacing: 10,
+    fontSize: 22,
+    lineHeight: 28,
+  },
 });

@@ -4,7 +4,7 @@ import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { BLOG_URL } from '../api/config';
 import { useAuth } from '../auth/AuthContext';
 import { BlogCover } from '../components/BlogCover';
-import { MenuRow } from '../components/MenuRow';
+import { MenuGroup, MenuRow } from '../components/MenuRow';
 import {
   Brand,
   Button,
@@ -49,22 +49,20 @@ export function HomeScreen({
           <Text accessibilityRole="header" style={type.heading}>
             Truy cập nhanh
           </Text>
-          <View style={styles.tiles}>
+          <MenuGroup>
             <MenuRow
               title="Thông báo"
               detail="Xem cập nhật mới"
               icon="bell"
-              tile="rose"
               onPress={() => navigation.navigate('Notifications')}
             />
             <MenuRow
               title="Cá nhân"
               detail="Hồ sơ và mật khẩu"
               icon="user"
-              tile="violet"
               onPress={() => navigation.navigate('Profile')}
             />
-          </View>
+          </MenuGroup>
         </View>
       </Content>
     </Screen>
@@ -128,6 +126,5 @@ const styles = StyleSheet.create({
   home: { gap: 23, paddingTop: 18, paddingBottom: 30 },
   intro: { gap: 4 },
   shortcuts: { gap: 11 },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   webCard: { paddingVertical: 23, gap: 12 },
 });

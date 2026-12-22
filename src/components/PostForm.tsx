@@ -1,9 +1,15 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { errorMessage } from '../api/client';
+import { uploadApi } from '../api/upload.api';
 import { useSubmission } from '../hooks/useSubmission';
-import { colors, type } from '../theme';
+import { ev, space, text } from '../design/tokens';
 import { CategoryPicker } from './CategoryPicker';
-import { Button, Field, Notice, shared, type IconName } from './ui';
+import { CoverPicker, type Cover } from './CoverPicker';
+import { SegmentedTabs, type SegmentOption } from './feed/SegmentedTabs';
+import { PostContent } from './PostContent';
+import { Button, Field, Notice, type IconName } from './ui';
+import { colors } from '../theme';
 
 export interface PostFormValues {
   title: string;
@@ -28,8 +34,22 @@ interface Props {
   onSubmit: (values: PostFormValues) => Promise<string>;
 }
 
-function validThumbnail(value: string) {
-  return /^https?:\/\/[^\s/?#]+(?::\d+)?(?:[/?#][^\s]*)?$/i.test(value);
+const TITLE_REQUIRED = 'Vui lòng nhập tiêu đề bài viết.';
+const CONTENT_REQUIRED = 'Vui lòng nhập nội dung bài viết.';
+const CATEGORY_REQUIRED = 'Vui lòng chọn danh mục.';
+
+type ContentMode = 'write' | 'preview';
+const CONTENT_MODES: SegmentOption<ContentMode>[] = [
+  { key: 'write', label: 'Soạn' },
+  { key: 'preview', label: 'Xem trước' },
+];
+const MARKDOWN_HINT =
+  'Hỗ trợ Markdown: ## tiêu đề, **đậm**, - danh sách, ``` khối code, | bảng |.';
+const PREVIEW_PADDING = 16;
+
+function initialCover(thumbnail: string | null | undefined): Cover | null {
+  const url = thumbnail?.trim();
+  return url ? { kind: 'remote', url } : null;
 }
 
 /** Shared controlled form for creating and editing posts. */
@@ -50,11 +70,16 @@ export function PostForm({
 }: Props) {
   const [title, setTitle] = useState(initialValues?.title ?? '');
   const [content, setContent] = useState(initialValues?.content ?? '');
-  const [thumbnail, setThumbnail] = useState(initialValues?.thumbnail ?? '');
+  const [cover, setCover] = useState<Cover | null>(() =>
+    initialCover(initialValues?.thumbnail),
+  );
+  const [coverError, setCoverError] = useState('');
   const [categoryId, setCategoryId] = useState<number | null>(
     initialValues?.category_id ?? null,
   );
   const [success, setSuccess] = useState('');
+  const [contentMode, setContentMode] = useState<ContentMode>('write');
+  const [previewWidth, setPreviewWidth] = useState(0);
   const submission = useSubmission();
   const locked = disabled || submission.busy;
   /** A validation/server error is about the previous attempt: drop it as soon as the user edits. */
@@ -67,6 +92,36 @@ export function PostForm({
       }
     };
 
+  /** The thumbnail to send without uploading, or undefined when a picked photo still needs uploading. */
+  function readyThumbnail(): string | null | undefined {
+    if (!cover) {
+      return null;
+    }
+    if (cover.kind === 'remote') {
+      return cover.url;
+    }
+    return cover.uploadedUrl;
+  }
+
+  /** Uploads a newly picked photo once; a retry reuses the URL already returned. */
+  async function uploadCover(): Promise<string> {
+    if (cover?.kind !== 'local') {
+      throw new Error('Không có ảnh bìa để tải lên.');
+    }
+    setCoverError('');
+    let url: string;
+    try {
+      url = await uploadApi.image(cover.image);
+    } catch (failure) {
+      const message = errorMessage(failure);
+      setCoverError(message);
+      throw new Error(message);
+    }
+    const uploaded = { ...cover, uploadedUrl: url };
+    setCover(current => (current === cover ? uploaded : current));
+    return url;
+  }
+
   function handlePress() {
     if (disabled) {
       return;
@@ -75,40 +130,73 @@ export function PostForm({
       setSuccess('');
       const trimmedTitle = title.trim();
       const trimmedContent = content.trim();
-      const trimmedThumbnail = thumbnail.trim();
       if (!trimmedTitle) {
-        throw new Error('Vui lòng nhập tiêu đề bài viết.');
+        throw new Error(TITLE_REQUIRED);
       }
       if (!contentOptional && !trimmedContent) {
-        throw new Error('Vui lòng nhập nội dung bài viết.');
+        throw new Error(CONTENT_REQUIRED);
       }
       if (!categoryOptional && !categoryId) {
-        throw new Error('Vui lòng chọn danh mục.');
+        throw new Error(CATEGORY_REQUIRED);
       }
-      if (trimmedThumbnail && !validThumbnail(trimmedThumbnail)) {
-        throw new Error('Ảnh bìa phải là URL HTTP hoặc HTTPS hợp lệ.');
-      }
+      const ready = readyThumbnail();
+      // Only await when an upload is needed, so a plain submit starts synchronously.
+      const thumbnail = ready === undefined ? await uploadCover() : ready;
       const message = await onSubmit({
         title: trimmedTitle,
         content: trimmedContent,
         category_id: categoryId ?? 0,
-        thumbnail: trimmedThumbnail || null,
+        thumbnail,
       });
       setSuccess(message);
       if (resetOnSuccess) {
         setTitle('');
         setContent('');
-        setThumbnail('');
+        setCover(null);
         setCategoryId(null);
       }
     });
   }
 
+  // Validation messages belong to one field: show them inline there.
+  const fieldError = (messages: string[]) =>
+    submission.error && messages.includes(submission.error)
+      ? submission.error
+      : undefined;
+  const titleError = fieldError([TITLE_REQUIRED]);
+  const contentError = fieldError([CONTENT_REQUIRED]);
+  const categoryError = fieldError([CATEGORY_REQUIRED]);
+  const thumbnailError =
+    coverError && submission.error === coverError ? coverError : undefined;
+  const generalError =
+    submission.error &&
+    !titleError &&
+    !contentError &&
+    !categoryError &&
+    !thumbnailError
+      ? submission.error
+      : '';
+
+  const resolvedContentLabel =
+    contentLabel ??
+    (contentOptional ? 'Nội dung bài viết (tùy chọn cập nhật)' : 'Nội dung *');
+  const modeSwitch = (
+    <View style={styles.modeSwitch}>
+      <SegmentedTabs
+        options={CONTENT_MODES}
+        value={contentMode}
+        onChange={setContentMode}
+      />
+    </View>
+  );
+
   return (
-    <View style={[shared.card, styles.form]}>
+    <View style={styles.form}>
       <View style={styles.formHeader}>
-        <Text style={type.heading}>{heading}</Text>
-        <Text style={type.small}>{subtitle}</Text>
+        <Text accessibilityRole="header" style={text.title}>
+          {heading}
+        </Text>
+        <Text style={text.caption}>{subtitle}</Text>
       </View>
       <Field
         label="Tiêu đề *"
@@ -117,47 +205,88 @@ export function PostForm({
         onChangeText={edited(setTitle)}
         editable={!locked}
         maxLength={200}
+        error={titleError}
+        helper={`${title.length}/200 ký tự`}
       />
-      <Field
-        label={
-          contentLabel ??
-          (contentOptional
-            ? 'Nội dung bài viết (tùy chọn cập nhật)'
-            : 'Nội dung *')
-        }
-        placeholder={
-          contentPlaceholder ??
-          (contentOptional
-            ? 'Nhập nội dung mới nếu muốn cập nhật (để trống để giữ nguyên nội dung cũ)'
-            : 'Bắt đầu viết câu chuyện của bạn...')
-        }
-        value={content}
-        onChangeText={edited(setContent)}
-        editable={!locked}
-        multiline
-        style={styles.contentInput}
-      />
-      <Field
-        label="URL ảnh bìa"
-        placeholder="https://example.com/cover.jpg"
-        value={thumbnail}
-        onChangeText={edited(setThumbnail)}
-        editable={!locked}
-        autoCapitalize="none"
-        autoCorrect={false}
-        keyboardType="url"
+      {contentMode === 'write' ? (
+        <Field
+          label={resolvedContentLabel}
+          labelAccessory={modeSwitch}
+          helper={MARKDOWN_HINT}
+          placeholder={
+            contentPlaceholder ??
+            (contentOptional
+              ? 'Nhập nội dung mới nếu muốn cập nhật (để trống để giữ nguyên nội dung cũ)'
+              : 'Bắt đầu viết câu chuyện của bạn...')
+          }
+          value={content}
+          onChangeText={edited(setContent)}
+          editable={!locked}
+          multiline
+          style={styles.contentInput}
+          error={contentError}
+        />
+      ) : (
+        <View style={styles.previewField}>
+          <View style={styles.labelRow}>
+            <Text style={[text.label, styles.labelGrow]}>
+              {resolvedContentLabel}
+            </Text>
+            {modeSwitch}
+          </View>
+          <View
+            style={[
+              styles.previewBox,
+              contentError ? styles.previewError : null,
+            ]}
+            onLayout={event =>
+              setPreviewWidth(
+                Math.max(
+                  0,
+                  event.nativeEvent.layout.width - PREVIEW_PADDING * 2 - 2,
+                ),
+              )
+            }
+          >
+            {!content.trim() ? (
+              <Text style={text.caption}>Chưa có nội dung để xem trước.</Text>
+            ) : previewWidth > 0 ? (
+              <PostContent
+                content={content}
+                width={previewWidth}
+                bleed={PREVIEW_PADDING}
+              />
+            ) : null}
+          </View>
+          <Text
+            style={[text.caption, contentError ? styles.errorText : null]}
+            accessibilityRole={contentError ? 'alert' : undefined}
+          >
+            {contentError ?? MARKDOWN_HINT}
+          </Text>
+        </View>
+      )}
+      <CoverPicker
+        value={cover}
+        disabled={locked}
+        error={thumbnailError}
+        onChange={next => {
+          edited(setCover)(next);
+          setCoverError('');
+        }}
       />
       <CategoryPicker
         selectedId={categoryId}
         initialCategoryName={initialCategoryName}
+        error={categoryError}
         onSelect={category => {
           if (!locked) {
             edited(setCategoryId)(category.id);
           }
         }}
       />
-      {submission.error && <Notice message={submission.error} />}
-      {success && <Notice message={success} tone="success" />}
+      {generalError ? <Notice message={generalError} /> : null}
+      {success ? <Notice message={success} tone="success" /> : null}
       <Button
         label={submitLabel}
         icon={submitIcon}
@@ -170,7 +299,35 @@ export function PostForm({
 }
 
 const styles = StyleSheet.create({
-  form: { gap: 20, borderColor: colors.line },
-  formHeader: { gap: 5 },
+  form: { gap: space.lg },
+  formHeader: {
+    gap: 2,
+    paddingTop: space.xs,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: ev.line,
+  },
   contentInput: { minHeight: 190 },
+  modeSwitch: { width: 184 },
+  previewField: { gap: space.xs },
+  labelRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.xs,
+  },
+  labelGrow: { flexShrink: 1 },
+  previewBox: {
+    minHeight: 190,
+    borderWidth: 1,
+    borderColor: ev.controlBorder,
+    borderRadius: 12,
+    paddingHorizontal: PREVIEW_PADDING,
+    paddingTop: 12,
+    paddingBottom: 4,
+    overflow: 'hidden',
+    backgroundColor: colors.surface,
+  },
+  previewError: { borderColor: colors.danger },
+  errorText: { color: colors.danger },
 });

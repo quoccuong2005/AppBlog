@@ -1,7 +1,8 @@
 // [TV2] Trang chủ: danh mục, sắp xếp, bài ghim, cuộn vô tận, kéo làm mới.
 import React, { useCallback, useMemo, useState } from 'react';
-import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
+import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { feedApi } from '../../api/feed.api';
 import type {
   CategoryRef,
@@ -10,36 +11,40 @@ import type {
   FeedSort,
 } from '../../api/feed.models';
 import { useAuth } from '../../auth/AuthContext';
-import {
-  ALL_CATEGORY,
-  CategoriesBar,
-} from '../../components/feed/CategoriesBar';
 import { FeedFooter } from '../../components/feed/FeedFooter';
 import { PinnedBanner } from '../../components/feed/PinnedBanner';
-import { PostCard } from '../../components/feed/PostCard';
 import {
-  SegmentedTabs,
-  SORT_OPTIONS,
-} from '../../components/feed/SegmentedTabs';
-import { LoadingRows } from '../../components/LoadingRows';
-import {
-  Brand,
   EmptyState,
-  IconButton,
   Notice,
   Screen,
   shared,
   TextButton,
 } from '../../components/ui';
+import {
+  HOME_ALL,
+  HomeCategoryChips,
+  HomeHeader,
+  HomePostCard,
+  HomeSectionBar,
+} from '../../components/home/HomeFeedParts';
+import { FadeIn } from '../../design/Motion';
+import { ListSkeleton } from '../../design/Skeleton';
 import { useFeedList } from '../../hooks/useFeedList';
 import { useReloadOnFeedChange } from '../../hooks/useFeedSync';
-import type { FeedTabProps } from '../../navigation/feedTypes';
-import { colors, type } from '../../theme';
+import type { RootStackParams } from '../../navigation/types';
+import { colors } from '../../theme';
 
-export function HomeFeedScreen({ navigation }: FeedTabProps<'Home'>) {
+/**
+ * The public feed. A user's Trang chủ tab; for an admin it is the stack
+ * screen `ReaderHome` ("Xem blog như người đọc"), which adds a back button.
+ */
+export function HomeFeedScreen() {
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParams>>();
+  const back = navigation.getState()?.type === 'stack';
   const { state } = useAuth();
   const [categories, setCategories] = useState<FeedCategory[]>([]);
-  const [selected, setSelected] = useState<CategoryRef>(ALL_CATEGORY);
+  const [selected, setSelected] = useState<CategoryRef>(HOME_ALL);
   const [sort, setSort] = useState<FeedSort>('newest');
 
   // Làm mới danh mục mỗi lần quay lại (VD: sau khi TV3 tạo danh mục trong form viết bài).
@@ -54,7 +59,7 @@ export function HomeFeedScreen({ navigation }: FeedTabProps<'Home'>) {
           setSelected(current =>
             current.id === null || list.some(c => c.id === current.id)
               ? current
-              : ALL_CATEGORY,
+              : HOME_ALL,
           );
         })
         .catch(() => {});
@@ -75,10 +80,11 @@ export function HomeFeedScreen({ navigation }: FeedTabProps<'Home'>) {
     () => (showAll ? list.items.filter(post => post.is_pinned) : []),
     [list.items, showAll],
   );
-  const data = useMemo(
+  const regular = useMemo(
     () => (showAll ? list.items.filter(post => !post.is_pinned) : list.items),
     [list.items, showAll],
   );
+  const data = regular;
 
   const openPost = useCallback(
     (post: FeedPost) => navigation.navigate('PostDetail', { slug: post.slug }),
@@ -97,44 +103,33 @@ export function HomeFeedScreen({ navigation }: FeedTabProps<'Home'>) {
         style={shared.contentWidth}
         contentContainerStyle={shared.list}
         keyExtractor={post => String(post.id)}
-        renderItem={({ item }) => (
-          <PostCard
-            post={item}
-            onPress={openPost}
-            onPressCategory={openCategory}
-          />
+        renderItem={({ item, index }) => (
+          <FadeIn index={index}>
+            <HomePostCard
+              post={item}
+              onPress={openPost}
+              onPressCategory={openCategory}
+            />
+          </FadeIn>
         )}
         ListHeaderComponent={
           <View style={styles.header}>
-            <View style={shared.row}>
-              <View style={shared.grow}>
-                <Brand />
-              </View>
-              <IconButton
-                label="Tìm kiếm"
-                name="search"
-                onPress={() => navigation.navigate('Search')}
-              />
-            </View>
-            <View>
-              <Text accessibilityRole="header" style={type.display}>
-                Trang chủ
-              </Text>
-              {state.user && (
-                <Text style={type.muted}>Xin chào, {state.user.name}</Text>
-              )}
-            </View>
-            <CategoriesBar
+            <HomeHeader
+              userName={state.user?.name}
+              onSearch={() => navigation.navigate('Search')}
+              onBack={back ? navigation.goBack : undefined}
+            />
+            <HomeCategoryChips
               categories={categories}
               selectedId={selected.id}
               onSelect={setSelected}
             />
-            <SegmentedTabs
-              options={SORT_OPTIONS}
-              value={sort}
-              onChange={setSort}
-            />
             <PinnedBanner posts={pinned} onPress={openPost} />
+            <HomeSectionBar
+              title={showAll ? 'Bài viết' : selected.name}
+              sort={sort}
+              onSort={setSort}
+            />
             {list.error && list.items.length > 0 && (
               <Notice message={list.error} />
             )}
@@ -142,7 +137,7 @@ export function HomeFeedScreen({ navigation }: FeedTabProps<'Home'>) {
         }
         ListEmptyComponent={
           list.loading ? (
-            <LoadingRows />
+            <ListSkeleton variant="post" count={4} label="Đang tải bài viết" />
           ) : list.error ? (
             <View>
               <Notice message={list.error} />
@@ -185,5 +180,5 @@ export function HomeFeedScreen({ navigation }: FeedTabProps<'Home'>) {
 }
 
 const styles = StyleSheet.create({
-  header: { gap: 16, paddingTop: 16, paddingBottom: 6 },
+  header: { gap: 14, paddingBottom: 4 },
 });

@@ -148,7 +148,14 @@ test('shows loading, error with retry, and empty state', async () => {
     .mockResolvedValueOnce(makePage([]));
 
   await renderMyPosts();
-  expect(tree.root.findAllByType(ActivityIndicator)).toHaveLength(1);
+  // Initial load shows the post skeleton (announced as busy), not a spinner.
+  expect(
+    tree.root.findAll(
+      node =>
+        node.props.accessibilityLabel === 'Đang tải bài viết' &&
+        node.props.accessibilityState?.busy === true,
+    ).length,
+  ).toBeGreaterThan(0);
   await ReactTestRenderer.act(async () => resolveFirst(makePage([pendingPost])));
 
   const filterRejected = tree.root.findAllByProps({

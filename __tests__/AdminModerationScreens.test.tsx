@@ -10,11 +10,12 @@ import {useAuth} from '../src/auth/AuthContext';
 import {usePagedList} from '../src/hooks/usePagedList';
 import {useSubmission} from '../src/hooks/useSubmission';
 import {TextButton} from '../src/components/ui';
+import {StatusBadge} from '../src/design/Badge';
+import {FilterChips} from '../src/design/FilterChips';
 
 jest.mock('../src/auth/AuthContext',()=>({useAuth:jest.fn()}));
 jest.mock('../src/hooks/usePagedList',()=>({usePagedList:jest.fn()}));
 jest.mock('../src/hooks/useSubmission',()=>({useSubmission:jest.fn()}));
-const navigation={goBack:jest.fn()} as never;
 const report={id:1,reporterId:2,reporterName:'Reporter',targetType:'comment',targetId:3,targetContent:'Content',targetAuthorName:'Author',reason:'Spam',status:'pending',createdAt:null,resolvedAt:null,adminNote:null};
 const comment={id:3,postId:4,postTitle:'Post',parentId:null,authorId:2,authorName:'Author',content:'Content',hidden:false,createdAt:null};
 const list={items:[report],mode:'ready',error:'',failedMode:null,reload:jest.fn(),retry:jest.fn(),retryMore:jest.fn(),loadMore:jest.fn()};
@@ -31,7 +32,7 @@ afterEach(()=>jest.restoreAllMocks());
 test('regular user sees no admin items or actions',async()=>{
  jest.mocked(useAuth).mockReturnValue({state:{status:'signedIn',user:{id:4,name:'User',email:'u@test',role:'user'}}} as ReturnType<typeof useAuth>);
  let tree!:ReactTestRenderer.ReactTestRenderer;
- await ReactTestRenderer.act(async()=>{tree=ReactTestRenderer.create(<AdminReportsScreen navigation={navigation} route={{key:'r',name:'AdminReports'}}/>);});
+ await ReactTestRenderer.act(async()=>{tree=ReactTestRenderer.create(<AdminReportsScreen/>);});
  expect(labels(tree)).not.toContain('Xem chi tiết báo cáo');
  await ReactTestRenderer.act(async()=>tree.unmount());
 });
@@ -39,7 +40,7 @@ test('report screen offers comment actions only and reloads after confirmed succ
  const resolve=jest.spyOn(adminReportApi,'resolve').mockResolvedValue(undefined);
  const alert=jest.spyOn(Alert,'alert').mockImplementation((_title,_message,buttons)=>{buttons?.find(b=>b.text==='Xác nhận')?.onPress?.();});
  let tree!:ReactTestRenderer.ReactTestRenderer;
- await ReactTestRenderer.act(async()=>{tree=ReactTestRenderer.create(<AdminReportsScreen navigation={navigation} route={{key:'r',name:'AdminReports'}}/>);});
+ await ReactTestRenderer.act(async()=>{tree=ReactTestRenderer.create(<AdminReportsScreen/>);});
  await ReactTestRenderer.act(async()=>{tree.root.findAllByType(TextButton).find(n=>n.props.label==='Xem chi tiết báo cáo')!.props.onPress();});
  expect(labels(tree)).toContain('Ẩn bình luận');expect(labels(tree)).not.toContain('Ẩn bài viết');
  await ReactTestRenderer.act(async()=>{tree.root.findAllByType(TextButton).find(n=>n.props.label==='Ẩn bình luận')!.props.onPress();});
@@ -52,8 +53,8 @@ test('failed comment deletion preserves list and does not reload',async()=>{
  mutation.submit=jest.fn(async action=>{try{await action();}catch{mutation.error='403';}});
  jest.spyOn(Alert,'alert').mockImplementation((_title,_message,buttons)=>{buttons?.find(b=>b.text==='Xóa')?.onPress?.();});
  let tree!:ReactTestRenderer.ReactTestRenderer;
- await ReactTestRenderer.act(async()=>{tree=ReactTestRenderer.create(<AdminCommentsScreen navigation={navigation} route={{key:'c',name:'AdminComments'}}/>);});
- await ReactTestRenderer.act(async()=>{tree.root.findAllByType(TextButton).find(n=>n.props.label==='Xóa bình luận #3')!.props.onPress();});
+ await ReactTestRenderer.act(async()=>{tree=ReactTestRenderer.create(<AdminCommentsScreen/>);});
+ await ReactTestRenderer.act(async()=>{tree.root.findAllByType(TextButton).find(n=>n.props.accessibilityLabel==='Xóa bình luận #3')!.props.onPress();});
  expect(remove).toHaveBeenCalledWith(3);expect(list.reload).not.toHaveBeenCalled();expect(list.items).toHaveLength(1);
  await ReactTestRenderer.act(async()=>tree.unmount());
 });
@@ -62,10 +63,10 @@ test('changing report filter during mutation does not reload old filter',async()
  jest.spyOn(adminReportApi,'resolve').mockImplementation(()=>new Promise<void>(resolve=>{finish=resolve;}));
  const alert=jest.spyOn(Alert,'alert').mockImplementation((_title,_message,buttons)=>{buttons?.find(b=>b.text==='Xác nhận')?.onPress?.();});
  let tree!:ReactTestRenderer.ReactTestRenderer;
- await ReactTestRenderer.act(async()=>{tree=ReactTestRenderer.create(<AdminReportsScreen navigation={navigation} route={{key:'r',name:'AdminReports'}}/>);});
+ await ReactTestRenderer.act(async()=>{tree=ReactTestRenderer.create(<AdminReportsScreen/>);});
  await ReactTestRenderer.act(async()=>{tree.root.findAllByType(TextButton).find(n=>n.props.label==='Xem chi tiết báo cáo')!.props.onPress();});
  await ReactTestRenderer.act(async()=>{tree.root.findAllByType(TextButton).find(n=>n.props.label==='Ẩn bình luận')!.props.onPress();});
- await ReactTestRenderer.act(async()=>{tree.root.findAllByType(TextButton).find(n=>n.props.label==='Đã xử lý')!.props.onPress();});
+ await ReactTestRenderer.act(async()=>{tree.root.findByType(FilterChips).props.onChange('resolved');});
  await ReactTestRenderer.act(async()=>{finish();});
  expect(list.reload).not.toHaveBeenCalled();expect(alert).toHaveBeenCalled();
  await ReactTestRenderer.act(async()=>tree.unmount());
@@ -76,8 +77,8 @@ test('d20f099: admin can show a hidden comment again (no confirm) and the list r
  mutation.submit=jest.fn(async (action:()=>Promise<void>)=>{await action();});
  const toggle=jest.spyOn(commentApi,'toggleHide').mockResolvedValue(undefined);
  let tree!:ReactTestRenderer.ReactTestRenderer;
- await ReactTestRenderer.act(async()=>{tree=ReactTestRenderer.create(<AdminCommentsScreen navigation={navigation} route={{key:'c',name:'AdminComments'}}/>);});
- await ReactTestRenderer.act(async()=>{tree.root.findAllByType(TextButton).find(n=>n.props.label==='Hiện bình luận #3')!.props.onPress();});
+ await ReactTestRenderer.act(async()=>{tree=ReactTestRenderer.create(<AdminCommentsScreen/>);});
+ await ReactTestRenderer.act(async()=>{tree.root.findAllByType(TextButton).find(n=>n.props.accessibilityLabel==='Hiện bình luận #3')!.props.onPress();});
  expect(toggle).toHaveBeenCalledTimes(1);expect(toggle).toHaveBeenCalledWith(3);expect(list.reload).toHaveBeenCalledTimes(1);
  await ReactTestRenderer.act(async()=>tree.unmount());
 });
@@ -87,17 +88,18 @@ test('d20f099: admin hide asks for confirmation and a failed PATCH is not retrie
  const toggle=jest.spyOn(commentApi,'toggleHide').mockRejectedValue(new Error('Network Error'));
  const alert=jest.spyOn(Alert,'alert').mockImplementation((_title,_message,buttons)=>{buttons?.find(b=>b.text==='Ẩn')?.onPress?.();});
  let tree!:ReactTestRenderer.ReactTestRenderer;
- await ReactTestRenderer.act(async()=>{tree=ReactTestRenderer.create(<AdminCommentsScreen navigation={navigation} route={{key:'c',name:'AdminComments'}}/>);});
- await ReactTestRenderer.act(async()=>{tree.root.findAllByType(TextButton).find(n=>n.props.label==='Ẩn bình luận #3')!.props.onPress();});
+ await ReactTestRenderer.act(async()=>{tree=ReactTestRenderer.create(<AdminCommentsScreen/>);});
+ await ReactTestRenderer.act(async()=>{tree.root.findAllByType(TextButton).find(n=>n.props.accessibilityLabel==='Ẩn bình luận #3')!.props.onPress();});
  expect(alert).toHaveBeenCalledTimes(1);expect(toggle).toHaveBeenCalledTimes(1);expect(list.reload).not.toHaveBeenCalled();
  await ReactTestRenderer.act(async()=>tree.unmount());
 });
 test('report cards show the status in Vietnamese',async()=>{
  list.items=[report,{...report,id:2,status:'resolved'},{...report,id:3,status:'dismissed'}] as never;
  let tree!:ReactTestRenderer.ReactTestRenderer;
- await ReactTestRenderer.act(async()=>{tree=ReactTestRenderer.create(<AdminReportsScreen navigation={navigation} route={{key:'r',name:'AdminReports'}}/>);});
+ await ReactTestRenderer.act(async()=>{tree=ReactTestRenderer.create(<AdminReportsScreen/>);});
+ // Each card shows its status as a badge (icon + Vietnamese label).
+ expect(tree.root.findAllByType(StatusBadge).map(n=>n.props.label)).toEqual(['Chờ xử lý','Đã xử lý','Đã bỏ qua']);
  const texts=tree.root.findAllByType(Text).map((n:ReactTestRenderer.ReactTestInstance)=>[n.props.children].flat().join(''));
- expect(texts.filter((t:string)=>t.includes(' · ')).map((t:string)=>t.split(' · ')[0])).toEqual(['Chờ xử lý','Đã xử lý','Đã bỏ qua']);
- expect(texts.some((t:string)=>/^(pending|resolved|dismissed) ·/.test(t))).toBe(false);
+ expect(texts.some((t:string)=>/^(pending|resolved|dismissed)$/.test(t))).toBe(false);
  await ReactTestRenderer.act(async()=>tree.unmount());
 });

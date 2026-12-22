@@ -61,7 +61,7 @@ export function AuthorProfileScreen({
   return (
     <Screen title="Hồ sơ tác giả" back={navigation.goBack} bottom>
       <Content>
-        {state.status === 'loading' && <LoadingRows />}
+        {state.status === 'loading' && <LoadingRows count={2} />}
         {state.status === 'error' && (
           <EmptyState
             icon="user"
@@ -70,6 +70,7 @@ export function AuthorProfileScreen({
             action={
               <TextButton
                 label="Thử lại"
+                icon="refresh-cw"
                 onPress={() => setAttempt(previous => previous + 1)}
               />
             }
@@ -87,6 +88,7 @@ export function AuthorProfileScreen({
               </View>
               <Text
                 accessibilityRole="header"
+                maxFontSizeMultiplier={1.4}
                 style={[type.heading, styles.name]}
               >
                 {state.profile.name}
@@ -110,15 +112,14 @@ export function AuthorProfileScreen({
 const styles = StyleSheet.create({
   identity: {
     alignItems: 'center',
-    padding: 22,
-    gap: 13,
-    borderWidth: 1,
-    borderColor: colors.lilac,
-    borderRadius: 26,
+    paddingVertical: 28,
+    paddingHorizontal: 20,
+    gap: 12,
+    borderRadius: 20,
     backgroundColor: colors.violetWash,
   },
   avatarRing: {
-    borderRadius: 46,
+    borderRadius: 48,
     padding: 4,
     backgroundColor: colors.surface,
   },

@@ -7,14 +7,12 @@ import {
   Text,
   View,
 } from 'react-native';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { adminUserApi } from '../../api/adminUser.api';
 import { isTrue, type User } from '../../api/models';
 import { LoadingRows } from '../../components/LoadingRows';
 import {
   Avatar,
   EmptyState,
-  Field,
   Notice,
   Screen,
   shared,
@@ -22,12 +20,12 @@ import {
 } from '../../components/ui';
 import { usePagedList } from '../../hooks/usePagedList';
 import { useSubmission } from '../../hooks/useSubmission';
-import type { AdminStackParams } from '../../navigation/types';
-import { colors, type } from '../../theme';
+import { StatusBadge } from '../../design/Badge';
+import { SearchBar } from '../../design/SearchBar';
+import { space, text } from '../../design/tokens';
+import { colors } from '../../theme';
 
-export function AdminUsersScreen({
-  navigation,
-}: NativeStackScreenProps<AdminStackParams, 'AdminUsers'>) {
+export function AdminUsersScreen() {
   const [input, setInput] = useState('');
   const [query, setQuery] = useState('');
   const list = usePagedList(adminUserApi.list, query);
@@ -70,11 +68,11 @@ export function AdminUsersScreen({
   }
 
   return (
-    <Screen title="Người dùng" back={navigation.goBack} bottom>
+    <Screen title="Người dùng" bottom>
       <FlatList
         data={list.items}
         style={shared.contentWidth}
-        contentContainerStyle={shared.list}
+        contentContainerStyle={[shared.list, styles.rows]}
         keyboardShouldPersistTaps="handled"
         keyExtractor={user => String(user.id)}
         refreshing={list.mode === 'refreshing'}
@@ -83,24 +81,22 @@ export function AdminUsersScreen({
         onEndReachedThreshold={0.35}
         ListHeaderComponent={
           <View style={styles.header}>
-            <Text accessibilityRole="header" style={type.heading}>
-              Quản lý người dùng
-            </Text>
-            <Field
+            <SearchBar
               label="Tìm theo tên hoặc email"
-              placeholder="Tên hoặc email"
-              icon="search"
+              placeholder="Tìm theo tên hoặc email"
               value={input}
               onChangeText={setInput}
-              autoCapitalize="none"
-              autoCorrect={false}
               editable={!mutation.busy}
             />
             {list.error && (
-              <>
+              <View style={styles.errorBox}>
                 <Notice message={list.error} />
-                <TextButton label="Thử lại" onPress={list.reload} />
-              </>
+                <TextButton
+                  label="Thử lại"
+                  icon="refresh-cw"
+                  onPress={list.reload}
+                />
+              </View>
             )}
             {mutation.error && <Notice message={mutation.error} />}
           </View>
@@ -126,30 +122,35 @@ export function AdminUsersScreen({
         renderItem={({ item }) => {
           const active = item.is_active === undefined || isTrue(item.is_active);
           return (
-            <View style={[shared.card, styles.card]}>
-              <View style={shared.row}>
-                <Avatar name={item.name} uri={item.avatar} />
-                <View style={shared.grow}>
-                  <Text style={type.title}>{item.name}</Text>
-                  <Text style={type.muted}>{item.email}</Text>
+            <View style={styles.card}>
+              <View style={styles.topRow}>
+                <Avatar name={item.name} uri={item.avatar} size={44} />
+                <View style={styles.identity}>
+                  <Text style={text.title} numberOfLines={1}>
+                    {item.name}
+                  </Text>
+                  <Text style={text.caption} numberOfLines={1}>
+                    {item.email}
+                  </Text>
                 </View>
               </View>
               <View style={styles.cardFooter}>
                 <View style={styles.badges}>
-                  <Text style={styles.role}>
-                    {item.role === 'admin' ? 'Quản trị' : 'Thành viên'}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.status,
-                      active ? styles.active : styles.locked,
-                    ]}
-                  >
-                    {active ? 'Đang hoạt động' : 'Đã khóa'}
-                  </Text>
+                  <StatusBadge
+                    label={item.role === 'admin' ? 'Quản trị' : 'Thành viên'}
+                    tone="accent"
+                    icon={item.role === 'admin' ? 'shield' : 'user'}
+                  />
+                  <StatusBadge
+                    label={active ? 'Đang hoạt động' : 'Đã khóa'}
+                    tone={active ? 'success' : 'danger'}
+                    icon={active ? 'check-circle' : 'lock'}
+                  />
                 </View>
                 <TextButton
                   label={active ? 'Khóa' : 'Mở khóa'}
+                  icon={active ? 'lock' : 'unlock'}
+                  tone={active ? 'danger' : 'accent'}
                   disabled={
                     mutation.busy ||
                     list.mode !== 'ready' ||
@@ -167,33 +168,24 @@ export function AdminUsersScreen({
 }
 
 const styles = StyleSheet.create({
-  header: { gap: 14, marginVertical: 7 },
-  card: { gap: 4, paddingBottom: 5 },
+  rows: { gap: 0 },
+  header: { gap: space.sm, paddingTop: space.xs, paddingBottom: space.xs },
+  errorBox: { gap: space.xxs },
+  card: {
+    gap: space.xs,
+    paddingVertical: space.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#D1D1D6',
+  },
+  topRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  identity: { flex: 1, gap: 2 },
   cardFooter: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     flexWrap: 'wrap',
-    columnGap: 6,
+    columnGap: space.xs,
   },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  role: {
-    color: colors.accentDark,
-    backgroundColor: colors.lavender,
-    fontSize: 11,
-    fontWeight: '700',
-    borderRadius: 20,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  status: {
-    fontSize: 11,
-    fontWeight: '700',
-    borderRadius: 20,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  active: { color: colors.success, backgroundColor: colors.successBg },
-  locked: { color: colors.danger, backgroundColor: colors.dangerBg },
   footer: { marginVertical: 12 },
 });

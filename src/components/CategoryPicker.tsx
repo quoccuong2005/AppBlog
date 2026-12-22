@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   CategoryCreatedUnsyncedError,
   categoryApi,
@@ -8,11 +8,14 @@ import {
 import { errorMessage, statusOf } from '../api/client';
 import type { Category } from '../api/content.models';
 import { useSubmission } from '../hooks/useSubmission';
-import { colors, type } from '../theme';
-import { Button, EmptyState, Field, Notice, TextButton } from './ui';
+import { SkeletonBlock, SkeletonGroup } from '../design/Skeleton';
+import { COMPACT_FONT_SCALE, ev, radius, space, text } from '../design/tokens';
+import { Button, EmptyState, Field, Icon, Notice, TextButton } from './ui';
 
 interface Props {
   selectedId: number | null;
+  /** Inline validation message (e.g. no category chosen). */
+  error?: string;
   initialCategoryName?: string;
   onSelect: (category: Category) => void;
 }
@@ -21,6 +24,7 @@ export function CategoryPicker({
   selectedId,
   initialCategoryName,
   onSelect,
+  error: validationError,
 }: Props) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
@@ -63,7 +67,11 @@ export function CategoryPicker({
   }, [reload]);
 
   useEffect(() => {
-    if (selectedId !== null || !initialCategoryName || categories.length === 0) {
+    if (
+      selectedId !== null ||
+      !initialCategoryName ||
+      categories.length === 0
+    ) {
       return;
     }
     const target = initialCategoryName.trim().toLowerCase();
@@ -104,19 +112,24 @@ export function CategoryPicker({
             onSelect(existing);
             setNewName('');
             setCreating(false);
-            setSuccess(`Danh mục "${existing.name}" đã có sẵn và đã được chọn.`);
+            setSuccess(
+              `Danh mục "${existing.name}" đã có sẵn và đã được chọn.`,
+            );
             return;
           }
-          throw new Error('Danh mục này đã tồn tại. Hãy tải lại và chọn trong danh sách.');
+          throw new Error(
+            'Danh mục này đã tồn tại. Hãy tải lại và chọn trong danh sách.',
+          );
         }
         throw failure;
       }
-      const {category, categories: fresh} = created;
-      setCategories(previous =>
-        fresh ??
-        (previous.some(item => item.id === category.id)
-          ? previous
-          : [...previous, category]),
+      const { category, categories: fresh } = created;
+      setCategories(
+        previous =>
+          fresh ??
+          (previous.some(item => item.id === category.id)
+            ? previous
+            : [...previous, category]),
       );
       setError('');
       onSelect(category);
@@ -126,14 +139,15 @@ export function CategoryPicker({
     });
   }
 
-  const selectedCategory = categories.find(item => item.id === selectedId) ?? null;
+  const selectedCategory =
+    categories.find(item => item.id === selectedId) ?? null;
 
   return (
     <View style={styles.section}>
       <View style={styles.headingRow}>
         <View style={styles.headingText}>
-          <Text style={type.label}>Danh mục *</Text>
-          <Text style={type.small}>
+          <Text style={text.label}>Danh mục *</Text>
+          <Text style={text.caption}>
             {selectedCategory
               ? `Đang chọn: ${selectedCategory.name}`
               : 'Chọn chủ đề phù hợp cho bài viết'}
@@ -141,6 +155,7 @@ export function CategoryPicker({
         </View>
         <TextButton
           label={creating ? 'Đóng' : 'Tạo mới'}
+          icon={creating ? 'x' : 'plus'}
           onPress={() => {
             setCreating(value => !value);
             create.setError('');
@@ -149,15 +164,34 @@ export function CategoryPicker({
           }}
         />
       </View>
-      {loading && <ActivityIndicator accessibilityLabel="Đang tải danh mục" color={colors.accent} />}
-      {error && (
+      {loading && categories.length === 0 && (
+        <SkeletonGroup label="Đang tải danh mục" style={styles.options}>
+          {[88, 112, 72, 96].map(width => (
+            <SkeletonBlock
+              key={width}
+              width={width}
+              height={40}
+              round={radius.pill}
+            />
+          ))}
+        </SkeletonGroup>
+      )}
+      {error ? (
         <>
           <Notice message={error} />
-          <TextButton label="Tải lại danh mục" onPress={reload} />
+          <TextButton
+            label="Tải lại danh mục"
+            icon="refresh-cw"
+            onPress={reload}
+          />
         </>
-      )}
+      ) : null}
       {!loading && !error && categories.length === 0 && (
-        <EmptyState icon="grid" title="Chưa có danh mục" detail="Tạo danh mục đầu tiên cho bài viết của bạn." />
+        <EmptyState
+          icon="grid"
+          title="Chưa có danh mục"
+          detail="Tạo danh mục đầu tiên cho bài viết của bạn."
+        />
       )}
       {categories.length > 0 && (
         <View style={styles.options} accessibilityLabel="Danh sách danh mục">
@@ -170,14 +204,33 @@ export function CategoryPicker({
                 accessibilityLabel={`Chọn danh mục ${category.name}`}
                 accessibilityState={{ selected }}
                 onPress={() => onSelect(category)}
-                style={[styles.option, selected && styles.selected]}
+                style={({ pressed }) => [
+                  styles.option,
+                  selected && styles.selected,
+                  !!validationError && !selected && styles.optionError,
+                  pressed && styles.pressed,
+                ]}
               >
-                <Text style={[styles.optionText, selected && styles.selectedText]}>{category.name}</Text>
+                {selected && (
+                  <Icon name="check" size={15} color={ev.onSelected} />
+                )}
+                <Text
+                  maxFontSizeMultiplier={COMPACT_FONT_SCALE}
+                  style={[styles.optionText, selected && styles.selectedText]}
+                >
+                  {category.name}
+                </Text>
               </Pressable>
             );
           })}
         </View>
       )}
+      {validationError ? (
+        <View style={styles.inlineError}>
+          <Icon name="alert-circle" size={16} color={ev.danger} />
+          <Text style={styles.inlineErrorText}>{validationError}</Text>
+        </View>
+      ) : null}
       {success !== '' && <Notice message={success} tone="success" />}
       {creating && (
         <View style={styles.createBox}>
@@ -194,10 +247,13 @@ export function CategoryPicker({
           {unsyncedName !== '' && (
             <TextButton
               label="Tải lại danh mục"
+              icon="refresh-cw"
               onPress={async () => {
                 const list = await reload();
                 const key = categoryNameKey(unsyncedName);
-                const match = list.find(item => categoryNameKey(item.name) === key);
+                const match = list.find(
+                  item => categoryNameKey(item.name) === key,
+                );
                 if (match) {
                   onSelect(match);
                   setUnsyncedName('');
@@ -208,7 +264,13 @@ export function CategoryPicker({
               }}
             />
           )}
-          <Button label="Lưu danh mục" icon="plus" onPress={addCategory} busy={create.busy} />
+          <Button
+            label="Lưu danh mục"
+            icon="plus"
+            variant="secondary"
+            onPress={addCategory}
+            busy={create.busy}
+          />
         </View>
       )}
     </View>
@@ -216,13 +278,48 @@ export function CategoryPicker({
 }
 
 const styles = StyleSheet.create({
-  section: { gap: 12 },
-  headingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  headingText: { flex: 1, gap: 3 },
-  options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  option: { borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, borderRadius: 22, paddingHorizontal: 15, paddingVertical: 10 },
-  selected: { borderColor: colors.accent, backgroundColor: colors.lavender },
-  optionText: { color: colors.muted, fontSize: 14, fontWeight: '600' },
-  selectedText: { color: colors.accentDark },
-  createBox: { gap: 12, backgroundColor: colors.violetWash, borderRadius: 18, padding: 15 },
+  section: { gap: space.sm },
+  headingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.sm,
+  },
+  headingText: { flex: 1, gap: 2 },
+  options: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
+  option: {
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderColor: ev.neutralBg,
+    backgroundColor: ev.neutralBg,
+    borderRadius: 8,
+    paddingHorizontal: space.sm,
+  },
+  optionError: { borderColor: ev.danger },
+  pressed: { opacity: 0.7 },
+  selected: { borderColor: ev.ink, backgroundColor: ev.ink },
+  optionText: {
+    color: ev.ink,
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '500',
+  },
+  selectedText: { color: ev.onSelected },
+  inlineError: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  inlineErrorText: {
+    ...StyleSheet.flatten(text.caption),
+    color: ev.danger,
+    flex: 1,
+  },
+  createBox: {
+    gap: space.sm,
+    padding: space.md,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: ev.hairline,
+    backgroundColor: ev.subtleSurface,
+  },
 });

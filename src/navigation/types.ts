@@ -17,12 +17,15 @@ export type MainTabParams = {
   Profile: undefined;
 };
 
-export type AdminStackParams = {
+/** Sections of the admin "Kiểm duyệt" tab. */
+export type ModerationSection = 'posts' | 'reports' | 'comments';
+
+/** Admin accounts get these tabs instead of `MainTabParams`. */
+export type AdminTabParams = {
+  AdminModeration: { section?: ModerationSection } | undefined;
   AdminDashboard: undefined;
   AdminUsers: undefined;
-  AdminPostApproval: undefined;
-  AdminReports: undefined;
-  AdminComments: undefined;
+  AdminProfile: undefined;
 };
 
 export type RootStackParams = {
@@ -34,5 +37,7 @@ export type RootStackParams = {
   MyPosts: undefined;
   LikedPosts: undefined;
   ChangePassword: undefined;
-  Admin: NavigatorScreenParams<AdminStackParams> | undefined;
+  Admin: NavigatorScreenParams<AdminTabParams> | undefined;
+  /** Admin only: the public home feed, opened from the admin Cá nhân tab. */
+  ReaderHome: undefined;
 } & import('./feedTypes').FeedRootParams;

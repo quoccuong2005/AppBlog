@@ -18,11 +18,14 @@ import {
   Screen,
   shared,
   TextButton,
+  type IconName,
 } from '../components/ui';
+import { PageHeader } from '../design/PageHeader';
+import { ev, space, text } from '../design/tokens';
 import { usePagedList } from '../hooks/usePagedList';
 import { useSubmission } from '../hooks/useSubmission';
 import type { FeedTabProps } from '../navigation/feedTypes';
-import { colors, type } from '../theme';
+import { colors } from '../theme';
 
 const listNotifications = (
   page: number,
@@ -112,7 +115,7 @@ export function NotificationsScreen({
     <Screen>
       <FlatList
         style={shared.contentWidth}
-        contentContainerStyle={shared.list}
+        contentContainerStyle={[shared.list, styles.list]}
         data={list.items}
         keyExtractor={item => String(item.id)}
         refreshing={list.mode === 'refreshing'}
@@ -121,49 +124,46 @@ export function NotificationsScreen({
         onEndReached={list.loadMore}
         ListHeaderComponent={
           <View style={styles.header}>
-            <View style={styles.titleRow}>
-              <Text
-                accessibilityRole="header"
-                style={[type.display, shared.grow]}
-              >
-                Thông báo
-              </Text>
-              <View style={styles.headerMark}>
-                <Icon name="bell" size={24} />
-              </View>
-            </View>
-            {list.items.length > 0 && (
-              <View style={styles.toolbar}>
-                <Text style={[type.muted, shared.grow]}>
-                  {loadedUnread
+            <PageHeader
+              title="Thông báo"
+              subtitle={
+                list.items.length > 0
+                  ? loadedUnread
                     ? `${loadedUnread} chưa đọc trong danh sách`
-                    : 'Đã đọc các mục hiển thị'}
-                </Text>
-                <View style={styles.readAction}>
+                    : 'Đã đọc các mục hiển thị'
+                  : undefined
+              }
+              action={
+                list.items.length > 0 ? (
                   <TextButton
                     label="Đọc tất cả"
+                    icon="check-circle"
                     onPress={markAllRead}
                     disabled={mutation.busy || list.mode !== 'ready'}
                   />
-                </View>
-              </View>
-            )}
+                ) : undefined
+              }
+            />
             {list.error && <Notice message={list.error} />}
             {mutation.error && <Notice message={mutation.error} />}
-            {list.error && <TextButton label="Thử lại" onPress={list.reload} />}
+            {list.error && (
+              <TextButton
+                label="Thử lại"
+                icon="refresh-cw"
+                onPress={list.reload}
+              />
+            )}
           </View>
         }
         ListEmptyComponent={
           list.mode === 'loading' ? (
-            <LoadingRows />
+            <LoadingRows count={5} />
           ) : list.error ? undefined : (
-            <View style={[shared.card, styles.emptyCard]}>
-              <EmptyState
-                icon="inbox"
-                title="Chưa có thông báo"
-                detail="Thông báo mới sẽ xuất hiện ở đây."
-              />
-            </View>
+            <EmptyState
+              icon="inbox"
+              title="Chưa có thông báo"
+              detail="Khi bài viết của bạn được duyệt hoặc có cập nhật mới, thông báo sẽ xuất hiện ở đây."
+            />
           )
         }
         ListFooterComponent={
@@ -175,45 +175,58 @@ export function NotificationsScreen({
           const read = isTrue(item.is_read);
           const postId = approvedPostId(item);
           const opensPost = postId !== undefined;
+          const look = notificationLook(item.type, read);
           return (
             <Pressable
               accessibilityRole={opensPost || !read ? 'button' : undefined}
               accessibilityHint={
                 opensPost ? 'Mở bài viết' : read ? undefined : 'Đánh dấu đã đọc'
               }
+              accessibilityState={{ selected: !read }}
               disabled={
                 (!opensPost && read) || mutation.busy || list.mode !== 'ready'
               }
               onPress={() => openNotification(item, postId)}
               style={({ pressed }) => [
-                shared.card,
                 styles.notification,
                 !read && styles.unread,
                 pressed && styles.pressed,
               ]}
             >
-              <View style={styles.mark}>
-                <Icon
-                  name="bell"
-                  color={read ? colors.muted : colors.accent}
-                  size={19}
-                />
+              <View style={[styles.mark, { backgroundColor: look.bg }]}>
+                <Icon name={look.icon} color={look.fg} size={18} />
               </View>
-              <View style={shared.grow}>
-                <Text style={type.title}>{item.title}</Text>
-                <Text style={type.muted}>{item.message}</Text>
+              <View style={styles.body}>
+                {item.title?.trim() ? (
+                  <>
+                    <Text style={[styles.title, !read && styles.titleUnread]}>
+                      {item.title}
+                    </Text>
+                    <Text style={styles.message}>{item.message}</Text>
+                  </>
+                ) : (
+                  <Text style={[styles.title, !read && styles.titleUnread]}>
+                    {item.message}
+                  </Text>
+                )}
                 {item.created_at && (
-                  <Text style={[type.small, styles.date]}>
+                  <Text style={styles.date}>
                     {notificationDate(item.created_at)}
                   </Text>
                 )}
               </View>
-              {!read && <View style={styles.dot} />}
-              {opensPost && (
-                <View style={styles.postLink}>
-                  <Icon name="chevron-right" size={16} color={colors.muted} />
-                </View>
-              )}
+              <View style={styles.trail}>
+                {!read && (
+                  <View
+                    style={styles.dot}
+                    accessible
+                    accessibilityLabel="Chưa đọc"
+                  />
+                )}
+                {opensPost && (
+                  <Icon name="chevron-right" size={18} color={ev.soft} />
+                )}
+              </View>
             </Pressable>
           );
         }}
@@ -222,43 +235,62 @@ export function NotificationsScreen({
   );
 }
 
+/** Icon and tint per notification type; unknown types fall back to a bell. */
+function notificationLook(
+  kind: string | undefined,
+  read: boolean,
+): { icon: IconName; fg: string; bg: string } {
+  if (kind === 'post_approved') {
+    return { icon: 'check-circle', fg: ev.success, bg: ev.successBg };
+  }
+  if (kind?.includes('reject')) {
+    return { icon: 'x-circle', fg: ev.danger, bg: ev.dangerBg };
+  }
+  if (kind?.includes('comment')) {
+    return { icon: 'message-circle', fg: ev.accent, bg: ev.neutralBg };
+  }
+  return {
+    icon: 'bell',
+    fg: read ? ev.muted : ev.accent,
+    bg: ev.neutralBg,
+  };
+}
+
 const styles = StyleSheet.create({
-  header: { paddingTop: 16, paddingBottom: 8, gap: 12 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  headerMark: {
-    width: 53,
-    height: 53,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 18,
-    backgroundColor: colors.lavender,
+  list: { gap: 0 },
+  header: { paddingBottom: space.xs, gap: space.sm },
+  notification: {
+    flexDirection: 'row',
+    gap: space.sm,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#D1D1D6',
   },
-  toolbar: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  readAction: {
-    borderRadius: 22,
-    backgroundColor: colors.lavender,
-    paddingHorizontal: 12,
-  },
-  emptyCard: { paddingVertical: 24 },
-  notification: { flexDirection: 'row', gap: 12 },
-  unread: { borderColor: '#DED1FA', backgroundColor: colors.violetWash },
+  unread: {},
   mark: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: colors.lavender,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  date: { marginTop: 5 },
-  postLink: { alignSelf: 'center' },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: colors.accent,
-    marginTop: 9,
+  body: { flex: 1, gap: 2 },
+  title: { fontSize: 16, lineHeight: 22, fontWeight: '500', color: ev.ink },
+  titleUnread: { fontWeight: '600' },
+  message: {
+    ...StyleSheet.flatten(text.body),
+    fontSize: 15,
+    lineHeight: 21,
+    color: ev.muted,
   },
-  pressed: { opacity: 0.75 },
+  date: { ...StyleSheet.flatten(text.caption), color: ev.soft, marginTop: 4 },
+  trail: { alignItems: 'center', justifyContent: 'center', gap: space.xs },
+  dot: {
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: ev.accent,
+  },
+  pressed: { opacity: 0.6 },
   footer: { marginVertical: 12 },
 });

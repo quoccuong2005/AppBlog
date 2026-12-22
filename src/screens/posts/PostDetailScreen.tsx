@@ -11,11 +11,10 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import RenderHtml, { type MixedStyleRecord } from 'react-native-render-html';
 import { adminPostApi } from '../../api/adminPost.api';
 import { errorMessage, statusOf } from '../../api/client';
 import { feedApi } from '../../api/feed.api';
-import type { FeedPost } from '../../api/feed.models';
+import type { FeedPost, PostStatus } from '../../api/feed.models';
 import { useAuth } from '../../auth/AuthContext';
 import {
   ActionSheet,
@@ -24,24 +23,28 @@ import {
 import { isImageUrl, PostImage } from '../../components/feed/PostImage';
 import { ReasonSheet } from '../../components/feed/ReasonSheet';
 import { CommentSection } from '../../components/comments/CommentSection';
-import { LoadingRows } from '../../components/LoadingRows';
+import { PostContent } from '../../components/PostContent';
 import {
   Avatar,
+  Button,
   EmptyState,
   Icon,
   IconButton,
+  type IconName,
   Screen,
   shared,
-  TextButton,
 } from '../../components/ui';
+import { StatusBadge, type BadgeTone } from '../../design/Badge';
+import { Burst, FadeIn, Pop } from '../../design/Motion';
+import { ArticleSkeleton } from '../../design/Skeleton';
+import { ev, HEADING_FONT_SCALE, space, text } from '../../design/tokens';
 import { invalidateFeed } from '../../hooks/useFeedSync';
 import type { FeedRootProps } from '../../navigation/feedTypes';
-import { colors, spacing, type } from '../../theme';
+import { colors, spacing } from '../../theme';
 import {
   compactNumber,
   formatDate,
   STATUS_LABEL,
-  toHtml,
 } from '../../utils/postFormat';
 
 const REPORT_PRESETS = [
@@ -51,6 +54,16 @@ const REPORT_PRESETS = [
   'Vi phạm bản quyền',
   'Ngôn từ thù ghét',
 ];
+
+const ADMIN_STATUS_META: Record<
+  PostStatus,
+  { tone: BadgeTone; icon: IconName }
+> = {
+  pending: { tone: 'warning', icon: 'clock' },
+  approved: { tone: 'success', icon: 'check-circle' },
+  rejected: { tone: 'danger', icon: 'x-circle' },
+  hidden: { tone: 'neutral', icon: 'eye-off' },
+};
 
 type AdminToggle = (id: number) => Promise<Partial<FeedPost>>;
 
@@ -69,6 +82,8 @@ export function PostDetailScreen({
   const [error, setError] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const commentsY = useRef(0);
   const [commentsRefreshKey, setCommentsRefreshKey] = useState(0);
   const likeBusy = useRef(false);
   const postRef = useRef(post);
@@ -259,14 +274,14 @@ export function PostDetailScreen({
     <View style={[shared.contentWidth, styles.topBar]}>
       <IconButton
         label="Quay lại"
-        name="arrow-left"
+        name="chevron-left"
         onPress={navigation.goBack}
       />
       <View style={shared.grow} />
       {isAdmin && post && (
         <IconButton
           label="Menu quản trị"
-          name="more-vertical"
+          name="more-horizontal"
           onPress={() => setMenuOpen(true)}
         />
       )}
@@ -279,14 +294,17 @@ export function PostDetailScreen({
         {topBar}
         <View style={[shared.contentWidth, shared.horizontal]}>
           {loading ? (
-            <LoadingRows />
+            <ArticleSkeleton label="Đang tải bài viết" />
           ) : (
             <EmptyState
               icon="alert-circle"
+              tone="error"
               title={error || 'Không tải được bài viết'}
               action={
-                <TextButton
+                <Button
                   label="Thử lại"
+                  icon="refresh-cw"
+                  variant="secondary"
                   onPress={() => {
                     setLoading(true);
                     load();
@@ -304,11 +322,13 @@ export function PostDetailScreen({
   const authorId = post.author_id;
   const contentWidth =
     Math.min(width, spacing.pageMaxWidth) - spacing.gutter * 2;
+  const showStatus = isAdmin && post.status && post.status !== 'approved';
 
   return (
     <Screen bottom>
       {topBar}
       <ScrollView
+        ref={scrollRef}
         style={shared.grow}
         contentContainerStyle={[shared.contentWidth, styles.scroll]}
         refreshControl={
@@ -323,14 +343,13 @@ export function PostDetailScreen({
           />
         }
       >
-        {isImageUrl(post.thumbnail) && (
-          <PostImage uri={post.thumbnail} style={styles.cover} />
-        )}
-        <View style={styles.badges}>
+        <FadeIn style={styles.head}>
           {post.category_name && (
             <Pressable
               accessibilityRole="link"
+              accessibilityLabel={`Chuyên mục ${post.category_name}`}
               disabled={!post.category_slug}
+              hitSlop={10}
               onPress={() =>
                 navigation.push('CategoryPosts', {
                   category: {
@@ -340,100 +359,179 @@ export function PostDetailScreen({
                   },
                 })
               }
+              style={({ pressed }) => [
+                styles.kicker,
+                pressed && styles.pressed,
+              ]}
             >
-              <Text style={[styles.badge, styles.category]}>
-                {post.category_name}
-              </Text>
+              <Text style={styles.category}>{post.category_name}</Text>
             </Pressable>
           )}
-          {post.is_pinned && (
-            <Text style={[styles.badge, styles.pinned]}>Đã ghim</Text>
-          )}
-          {post.comment_locked && (
-            <Text style={[styles.badge, styles.locked]}>Khoá bình luận</Text>
-          )}
-          {isAdmin && post.status && post.status !== 'approved' && (
-            <Text style={[styles.badge, styles.status]}>
-              {STATUS_LABEL[post.status]}
-            </Text>
-          )}
-        </View>
 
-        <Text accessibilityRole="header" style={type.heading}>
-          {post.title}
-        </Text>
+          <Text
+            accessibilityRole="header"
+            maxFontSizeMultiplier={HEADING_FONT_SCALE}
+            style={styles.title}
+          >
+            {post.title}
+          </Text>
 
-        <Pressable
-          accessibilityRole={authorId === null ? undefined : 'link'}
-          accessibilityLabel={
-            authorId === null ? undefined : `Xem hồ sơ ${author}`
-          }
-          disabled={authorId === null}
-          onPress={() => {
-            if (authorId !== null) {
-              navigation.push('AuthorProfile', { userId: authorId });
+          {(post.is_pinned || post.comment_locked || showStatus) && (
+            <View style={styles.badges}>
+              {post.is_pinned && (
+                <StatusBadge label="Đã ghim" tone="warning" icon="bookmark" />
+              )}
+              {post.comment_locked && (
+                <StatusBadge label="Khoá bình luận" icon="lock" />
+              )}
+              {showStatus && post.status && (
+                <StatusBadge
+                  label={STATUS_LABEL[post.status]}
+                  tone={ADMIN_STATUS_META[post.status].tone}
+                  icon={ADMIN_STATUS_META[post.status].icon}
+                />
+              )}
+            </View>
+          )}
+
+          <Pressable
+            accessibilityRole={authorId === null ? undefined : 'link'}
+            accessibilityLabel={
+              authorId === null ? undefined : `Xem hồ sơ ${author}`
             }
-          }}
-          style={({ pressed }) => [shared.row, pressed && styles.authorPressed]}
-        >
-          <Avatar name={author} uri={post.author_avatar} size={40} />
-          <View style={shared.grow}>
-            <Text style={type.label}>{author}</Text>
-            <Text style={type.small}>
-              {formatDate(post.created_at)} · {compactNumber(post.view_count)}{' '}
-              lượt xem
-            </Text>
-          </View>
-          {authorId !== null && (
-            <Icon name="chevron-right" size={18} color={colors.muted} />
-          )}
-        </Pressable>
+            disabled={authorId === null}
+            onPress={() => {
+              if (authorId !== null) {
+                navigation.push('AuthorProfile', { userId: authorId });
+              }
+            }}
+            style={({ pressed }) => [styles.byline, pressed && styles.pressed]}
+          >
+            <Avatar name={author} uri={post.author_avatar} size={36} />
+            <View style={shared.grow}>
+              <Text style={text.label} numberOfLines={1}>
+                {author}
+              </Text>
+              <View style={styles.meta}>
+                <Text style={text.caption}>{formatDate(post.created_at)}</Text>
+                <View style={styles.metaItem}>
+                  <Icon name="eye" size={13} color={ev.soft} />
+                  <Text style={text.caption}>
+                    {compactNumber(post.view_count)} lượt xem
+                  </Text>
+                </View>
+              </View>
+            </View>
+            {authorId !== null && (
+              <Icon name="chevron-right" size={18} color={ev.soft} />
+            )}
+          </Pressable>
+        </FadeIn>
 
-        <RenderHtml
-          contentWidth={contentWidth}
-          source={{ html: toHtml(post.content ?? post.excerpt ?? '') }}
-          baseStyle={htmlBase}
-          tagsStyles={tagsStyles}
-          enableExperimentalMarginCollapsing
+        {isImageUrl(post.thumbnail) && (
+          <PostImage uri={post.thumbnail} style={styles.cover} />
+        )}
+
+        <PostContent
+          content={post.content ?? post.excerpt ?? ''}
+          width={contentWidth}
+          bleed={spacing.gutter}
         />
 
         {post.author_bio && (
-          <View style={[shared.card, styles.bio]}>
-            <Text style={type.label}>Về tác giả</Text>
-            <Text style={type.muted}>{post.author_bio}</Text>
+          <View style={styles.bio}>
+            <Avatar name={author} uri={post.author_avatar} size={44} />
+            <View style={[shared.grow, styles.bioText]}>
+              <Text style={text.caption}>Về tác giả</Text>
+              <Text style={text.title}>{author}</Text>
+              <Text style={styles.bioBody}>{post.author_bio}</Text>
+            </View>
           </View>
         )}
 
-        <CommentSection key={post.id} postId={post.id} postAuthorId={post.author_id} commentLocked={post.comment_locked}
-          refreshKey={commentsRefreshKey}
-          onCountChange={count => setPost(current => current && current.comment_count !== count ? {...current, comment_count: count} : current)} />
+        <View
+          onLayout={event => {
+            commentsY.current = event.nativeEvent.layout.y;
+          }}
+        >
+          <CommentSection
+            key={post.id}
+            postId={post.id}
+            postAuthorId={post.author_id}
+            commentLocked={post.comment_locked}
+            refreshKey={commentsRefreshKey}
+            onCountChange={count =>
+              setPost(current =>
+                current && current.comment_count !== count
+                  ? { ...current, comment_count: count }
+                  : current,
+              )
+            }
+          />
+        </View>
       </ScrollView>
 
-      <View style={styles.actionBar}>
+      <View style={styles.toolbar}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={post.is_liked ? 'Bỏ thích' : 'Thích'}
+          accessibilityHint={`${post.likes_count} lượt thích`}
           accessibilityState={{ selected: post.is_liked }}
           onPress={onLike}
-          style={[styles.action, post.is_liked && styles.liked]}
+          hitSlop={4}
+          style={({ pressed }) => [styles.tool, pressed && styles.pressed]}
         >
-          <Icon
-            name="heart"
-            size={18}
-            color={post.is_liked ? colors.danger : colors.ink}
-          />
-          <Text style={[type.label, post.is_liked && styles.likedText]}>
-            {compactNumber(post.likes_count)} Thích
+          <Burst active={!!post.is_liked}>
+            <Pop active={!!post.is_liked}>
+              <Icon
+                name="heart"
+                size={22}
+                color={post.is_liked ? ev.danger : ev.accent}
+              />
+            </Pop>
+          </Burst>
+          <Text
+            maxFontSizeMultiplier={HEADING_FONT_SCALE}
+            style={[styles.toolText, post.is_liked && styles.likedText]}
+          >
+            {`${compactNumber(post.likes_count)} Thích`}
           </Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Xem bình luận"
+          accessibilityHint={
+            post.comment_count === null
+              ? undefined
+              : `${post.comment_count} bình luận`
+          }
+          onPress={() =>
+            scrollRef.current?.scrollTo({
+              y: Math.max(0, commentsY.current - space.sm),
+              animated: true,
+            })
+          }
+          hitSlop={4}
+          style={({ pressed }) => [styles.tool, pressed && styles.pressed]}
+        >
+          <Icon name="message-circle" size={22} color={ev.accent} />
+          {post.comment_count !== null && (
+            <Text
+              maxFontSizeMultiplier={HEADING_FONT_SCALE}
+              style={styles.toolText}
+            >
+              {compactNumber(post.comment_count)}
+            </Text>
+          )}
         </Pressable>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Báo cáo bài viết"
           onPress={() => setReportOpen(true)}
-          style={styles.action}
+          hitSlop={4}
+          style={({ pressed }) => [styles.tool, pressed && styles.pressed]}
         >
-          <Icon name="flag" size={18} color={colors.ink} />
-          <Text style={type.label}>Báo cáo</Text>
+          <Icon name="flag" size={22} color={ev.accent} />
         </Pressable>
       </View>
 
@@ -456,87 +554,91 @@ export function PostDetailScreen({
   );
 }
 
-const htmlBase = { fontSize: 16, lineHeight: 26, color: colors.ink };
-
-const tagsStyles: MixedStyleRecord = {
-  p: { marginTop: 0, marginBottom: 12 },
-  h1: { fontSize: 24, fontWeight: '800', color: colors.ink },
-  h2: { fontSize: 20, fontWeight: '700', color: colors.ink },
-  h3: { fontSize: 18, fontWeight: '700', color: colors.ink },
-  a: { color: colors.accentDark, textDecorationLine: 'none' },
-  blockquote: {
-    borderLeftWidth: 3,
-    borderLeftColor: colors.accent,
-    paddingLeft: 12,
-    marginLeft: 0,
-    color: colors.muted,
-  },
-  pre: {
-    backgroundColor: colors.hero,
-    color: colors.lilac,
-    padding: 12,
-    borderRadius: 10,
-    fontSize: 13,
-  },
-  code: { backgroundColor: colors.lavender, fontSize: 13 },
-  img: { borderRadius: 10 },
-};
-
 const styles = StyleSheet.create({
   topBar: {
-    minHeight: 56,
-    paddingHorizontal: spacing.gutter,
+    minHeight: 44,
+    paddingHorizontal: spacing.gutter - 12,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: ev.hairline,
   },
-  scroll: { paddingHorizontal: spacing.gutter, paddingBottom: 28, gap: 16 },
-  authorPressed: { opacity: 0.7 },
-  cover: { width: '100%', aspectRatio: 16 / 9, borderRadius: 20 },
-  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  badge: {
-    fontSize: 12,
+  scroll: {
+    paddingHorizontal: spacing.gutter,
+    paddingTop: space.lg,
+    paddingBottom: space.xxl,
+    gap: space.lg,
+  },
+  head: { gap: space.sm },
+  kicker: { alignSelf: 'flex-start' },
+  category: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '600',
+    color: ev.accent,
+  },
+  pressed: { opacity: 0.55 },
+  title: {
+    fontSize: 28,
+    lineHeight: 34,
+    letterSpacing: 0.36,
     fontWeight: '700',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 10,
-    overflow: 'hidden',
+    color: ev.ink,
   },
-  category: { color: colors.accentDark, backgroundColor: colors.lavender },
-  pinned: { color: colors.amber, backgroundColor: colors.amberBg },
-  locked: { color: colors.muted, backgroundColor: colors.line },
-  status: { color: colors.danger, backgroundColor: colors.dangerBg },
-  bio: { gap: 4 },
-  comments: {
+  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
+  byline: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    padding: 16,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: colors.line,
+    gap: 10,
+    minHeight: 44,
+    marginTop: space.xxs,
   },
-  actionBar: {
+  meta: {
     flexDirection: 'row',
-    gap: 12,
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: space.sm,
+  },
+  metaItem: { flexDirection: 'row', alignItems: 'center', gap: space.xxs },
+  // Cover runs edge to edge, like a photo in a native article view.
+  cover: {
+    width: undefined,
+    marginHorizontal: -spacing.gutter,
+    aspectRatio: 16 / 9,
+  },
+  bio: {
+    flexDirection: 'row',
+    gap: space.sm,
+    padding: space.md,
+    borderRadius: 12,
+    backgroundColor: ev.neutralBg,
+  },
+  bioText: { gap: 2 },
+  bioBody: { ...StyleSheet.flatten(text.body), color: ev.muted, marginTop: 4 },
+  toolbar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
     paddingHorizontal: spacing.gutter,
-    paddingTop: 10,
-    paddingBottom: 6,
+    paddingTop: 2,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.line,
+    borderTopColor: '#D1D1D6',
     backgroundColor: colors.surface,
   },
-  action: {
-    flex: 1,
-    minHeight: 46,
-    borderRadius: 14,
+  tool: {
+    minHeight: 48,
+    minWidth: 64,
+    paddingHorizontal: space.sm,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    backgroundColor: colors.violetWash,
+    gap: 6,
   },
-  liked: { backgroundColor: colors.dangerBg },
-  likedText: { color: colors.danger },
+  toolText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: ev.accent,
+    fontVariant: ['tabular-nums'],
+  },
+  likedText: { color: ev.danger },
 });

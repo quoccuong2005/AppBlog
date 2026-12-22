@@ -6,6 +6,8 @@ import ReactTestRenderer from 'react-test-renderer';
 import { AxiosError } from 'axios';
 import { CategoryCreatedUnsyncedError, categoryApi } from '../src/api/category.api';
 import { postApi } from '../src/api/post.api';
+import { uploadApi } from '../src/api/upload.api';
+import { launchImageLibrary } from 'react-native-image-picker';
 import type { Category, Post } from '../src/api/content.models';
 import { Button, Field, TextButton } from '../src/components/ui';
 import { CreatePostScreen } from '../src/screens/CreatePostScreen';
@@ -19,7 +21,19 @@ const post: Post = {
   updated_at: '2026-01-01T00:00:00.000Z',
 };
 
+jest.mock('react-native-image-picker', () => ({ launchImageLibrary: jest.fn() }));
+
 let screen: ReactTestRenderer.ReactTestRenderer;
+
+const photo = { uri: 'file:///tmp/cover.jpg', type: 'image/jpg', fileName: 'cover.jpg', fileSize: 120000 };
+
+async function tap(label: string) {
+  const node = screen.root.findAll(
+    n => n.props.accessibilityLabel === label && typeof n.props.onPress === 'function',
+  )[0];
+  expect(node).toBeDefined();
+  await ReactTestRenderer.act(async () => node.props.onPress());
+}
 
 function field(label: string) {
   return screen.root.findAllByType(Field).find(node => node.props.label === label)!;
@@ -115,20 +129,39 @@ test('a validation error clears once the user edits the field (Simulator accepta
   expect(field('Tiêu đề *').props.value).toBe('Bài mới');
 });
 
-test('validates thumbnail and submits the selected category ID', async () => {
+test('rejects unsupported photo types from the library', async () => {
+  await render();
+  jest.mocked(launchImageLibrary).mockResolvedValueOnce({ assets: [{ ...photo, type: 'image/gif' }] });
+  await tap('Chọn ảnh bìa');
+  expect(text()).toContain('Vui lòng chọn ảnh JPG, PNG hoặc WebP.');
+});
+
+test('uploads the picked cover once and submits its URL with the category ID', async () => {
+  const upload = jest.spyOn(uploadApi, 'image')
+    .mockRejectedValueOnce(new Error('Máy chủ chưa hỗ trợ tải ảnh bìa.'))
+    .mockResolvedValue('https://cdn.example.com/cover.jpg');
+  jest.mocked(postApi.create).mockRejectedValueOnce(new Error('Lỗi kết nối'));
   await render();
   await change('Tiêu đề *', '  Bài mới  ');
   await change('Nội dung *', '  Nội dung  ');
   await choose('Technology');
-  await change('URL ảnh bìa', 'ftp://example.com/image.jpg');
+  jest.mocked(launchImageLibrary).mockResolvedValueOnce({ assets: [photo] });
+  await tap('Chọn ảnh bìa');
+
+  // Upload endpoint missing: the post is not sent and the cover keeps the error.
   await press('Gửi bài chờ duyệt');
-  expect(text()).toContain('Ảnh bìa phải là URL');
+  expect(text()).toContain('Máy chủ chưa hỗ trợ tải ảnh bìa.');
   expect(postApi.create).not.toHaveBeenCalled();
-  await change('URL ảnh bìa', 'https://example.com/image.jpg');
+
+  // Upload succeeds but creating the post fails: the retry reuses the URL.
   await press('Gửi bài chờ duyệt');
-  expect(postApi.create).toHaveBeenCalledWith({
+  expect(text()).toContain('Lỗi kết nối');
+  await press('Gửi bài chờ duyệt');
+  expect(upload).toHaveBeenCalledTimes(2);
+  expect(upload).toHaveBeenLastCalledWith({ uri: photo.uri, type: 'image/jpeg', fileName: 'cover.jpg' });
+  expect(postApi.create).toHaveBeenLastCalledWith({
     title: 'Bài mới', content: 'Nội dung', category_id: 1,
-    thumbnail: 'https://example.com/image.jpg',
+    thumbnail: 'https://cdn.example.com/cover.jpg',
   });
   expect(text()).toContain('đang chờ duyệt');
   expect(field('Tiêu đề *').props.value).toBe('');
@@ -153,14 +186,16 @@ test('keeps title, content and cover URL while creating a category, then submits
   await render();
   await change('Tiêu đề *', 'Bài giữ nguyên');
   await change('Nội dung *', 'Nội dung giữ nguyên');
-  await change('URL ảnh bìa', 'https://example.com/cover.jpg');
+  jest.spyOn(uploadApi, 'image').mockResolvedValue('https://example.com/cover.jpg');
+  jest.mocked(launchImageLibrary).mockResolvedValueOnce({ assets: [photo] });
+  await tap('Chọn ảnh bìa');
   const toggle = screen.root.findAllByType(TextButton).find(node => node.props.label === 'Tạo mới');
   await ReactTestRenderer.act(async () => toggle?.props.onPress());
   await change('Tên danh mục mới', 'Du lịch');
   await press('Lưu danh mục');
   expect(field('Tiêu đề *').props.value).toBe('Bài giữ nguyên');
   expect(field('Nội dung *').props.value).toBe('Nội dung giữ nguyên');
-  expect(field('URL ảnh bìa').props.value).toBe('https://example.com/cover.jpg');
+  expect(screen.root.findAllByProps({ accessibilityLabel: 'Ảnh bìa đã chọn' }).length).toBeGreaterThan(0);
   await press('Gửi bài chờ duyệt');
   expect(postApi.create).toHaveBeenCalledWith({
     title: 'Bài giữ nguyên', content: 'Nội dung giữ nguyên', category_id: 6,

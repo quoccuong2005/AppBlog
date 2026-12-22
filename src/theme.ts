@@ -1,48 +1,77 @@
+// Minimal iOS (direction A) — app-wide foundation (colours, type roles, page metrics).
+// Every screen reads these names; component-level tokens live in src/design/tokens.ts.
 import { Platform, StyleSheet } from 'react-native';
 
 export const colors = {
-  background: '#FAF8F5',
+  /** Page colour: plain white, content first. */
+  background: '#FFFFFF',
+  /** iOS grouped background, for settings-style screens (profile, admin). */
+  grouped: '#F2F2F7',
   surface: '#FFFFFF',
-  ink: '#21182E',
-  muted: '#64596F',
-  soft: '#766B82',
-  line: '#EAE4ED',
-  accent: '#603CD2',
-  accentDark: '#4A29AA',
-  lavender: '#EFE8FF',
-  violetWash: '#F5F0FF',
-  roseWash: '#FAEEF2',
-  hero: '#1D1337',
-  lilac: '#E2D4FE',
-  danger: '#AD2446',
-  dangerBg: '#FCECF0',
-  success: '#236748',
-  successBg: '#E7F5EB',
-  amber: '#81530C',
-  amberBg: '#F9F1DB',
+  ink: '#1C1C1E',
+  muted: '#6C6C70',
+  soft: '#6E6E73',
+  line: '#E5E5EA',
+  /** Brand violet: tint for interactive elements and selection only. */
+  accent: '#5B3BD6',
+  accentDark: '#4326B0',
+  lavender: '#F0EFF5',
+  violetWash: '#F7F7F9',
+  roseWash: '#F7F7F9',
+  /** Kept for compatibility; direction A has no dark hero surfaces. */
+  hero: '#1C1C1E',
+  lilac: '#D9CCFB',
+  danger: '#C8102E',
+  dangerBg: '#FDECEE',
+  success: '#1F7A45',
+  successBg: '#E6F4EB',
+  amber: '#8A5A00',
+  amberBg: '#FBF1DC',
 };
 
 export const type = StyleSheet.create({
+  /** Large title (iOS 34 bold). */
   display: {
-    fontFamily: Platform.select({ android: 'serif', ios: 'Georgia' }),
-    fontSize: 42,
-    lineHeight: 51,
-    letterSpacing: -1.25,
+    fontSize: 34,
+    lineHeight: 41,
+    letterSpacing: 0.37,
     fontWeight: '700',
     color: colors.ink,
   },
+  /** Section / page heading (iOS title 2). */
   heading: {
-    fontSize: 26,
-    lineHeight: 33,
-    letterSpacing: -0.65,
-    fontWeight: '800',
+    fontSize: 22,
+    lineHeight: 28,
+    letterSpacing: 0.35,
+    fontWeight: '700',
     color: colors.ink,
   },
-  title: { fontSize: 17, lineHeight: 24, fontWeight: '700', color: colors.ink },
-  body: { fontSize: 15, lineHeight: 23, color: colors.ink },
-  muted: { fontSize: 14, lineHeight: 21, color: colors.muted },
-  label: { fontSize: 14, lineHeight: 20, fontWeight: '700', color: colors.ink },
-  small: { fontSize: 12, lineHeight: 17, color: colors.muted },
+  title: {
+    fontSize: 17,
+    lineHeight: 22,
+    letterSpacing: -0.41,
+    fontWeight: '600',
+    color: colors.ink,
+  },
+  body: {
+    fontSize: 17,
+    lineHeight: 24,
+    letterSpacing: -0.41,
+    color: colors.ink,
+  },
+  muted: {
+    fontSize: 15,
+    lineHeight: 20,
+    letterSpacing: -0.24,
+    color: colors.muted,
+  },
+  label: { fontSize: 15, lineHeight: 20, fontWeight: '600', color: colors.ink },
+  small: {
+    fontSize: 13,
+    lineHeight: 18,
+    letterSpacing: -0.08,
+    color: colors.muted,
+  },
   mono: {
     fontFamily: Platform.select({ android: 'monospace', ios: 'Menlo' }),
     fontSize: 12,
@@ -50,4 +79,4 @@ export const type = StyleSheet.create({
   },
 });
 
-export const spacing = { gutter: 22, pageMaxWidth: 600 };
+export const spacing = { gutter: 20, pageMaxWidth: 600 };

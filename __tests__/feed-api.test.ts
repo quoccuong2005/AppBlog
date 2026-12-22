@@ -155,7 +155,7 @@ test('admin: chỉ lấy cờ mà server xác nhận', async () => {
 
 test('định dạng: HTML giữ nguyên, văn bản thuần được bọc <p>', () => {
   expect(toHtml('<p>a</p>')).toBe('<p>a</p>');
-  expect(toHtml('a <b\n\nc')).toBe('<p>a &lt;b</p><p>c</p>');
+  expect(toHtml('a <b\n\nc')).toBe('<p>a &lt;b</p>\n<p>c</p>\n');
   expect(compactNumber(1500)).toBe('1.5K');
   expect(compactNumber(2000)).toBe('2K');
   const now = Date.parse('2026-12-15T10:00:00Z');

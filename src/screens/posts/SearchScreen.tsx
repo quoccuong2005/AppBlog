@@ -5,19 +5,20 @@ import { feedApi } from '../../api/feed.api';
 import type { FeedPost } from '../../api/feed.models';
 import { FeedFooter } from '../../components/feed/FeedFooter';
 import { PostCard } from '../../components/feed/PostCard';
-import { LoadingRows } from '../../components/LoadingRows';
 import {
+  Button,
   EmptyState,
-  Field,
-  Notice,
+  IconButton,
   Screen,
   shared,
-  TextButton,
 } from '../../components/ui';
+import { SearchBar } from '../../design/SearchBar';
+import { ListSkeleton } from '../../design/Skeleton';
+import { space } from '../../design/tokens';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useFeedList } from '../../hooks/useFeedList';
 import type { FeedRootProps } from '../../navigation/feedTypes';
-import { type } from '../../theme';
+import { spacing, type } from '../../theme';
 
 export function SearchScreen({ navigation }: FeedRootProps<'Search'>) {
   const [query, setQuery] = useState('');
@@ -36,7 +37,21 @@ export function SearchScreen({ navigation }: FeedRootProps<'Search'>) {
   );
 
   return (
-    <Screen title="Tìm kiếm" back={navigation.goBack} bottom>
+    <Screen bottom>
+      <View style={styles.bar}>
+        <IconButton
+          label="Quay lại"
+          name="chevron-left"
+          onPress={navigation.goBack}
+        />
+        <SearchBar
+          label="Từ khoá"
+          placeholder="Tìm theo tiêu đề hoặc nội dung"
+          value={query}
+          onChangeText={setQuery}
+          autoFocus
+        />
+      </View>
       <FlatList
         data={enabled ? list.items : []}
         style={shared.contentWidth}
@@ -46,38 +61,38 @@ export function SearchScreen({ navigation }: FeedRootProps<'Search'>) {
         keyExtractor={post => String(post.id)}
         renderItem={({ item }) => <PostCard post={item} onPress={openPost} />}
         ListHeaderComponent={
-          <View style={styles.header}>
-            <Field
-              label="Từ khoá"
-              placeholder="Tiêu đề hoặc nội dung bài viết"
-              icon="search"
-              value={query}
-              onChangeText={setQuery}
-              autoFocus
-              autoCapitalize="none"
-              autoCorrect={false}
-              returnKeyType="search"
-              clearButtonMode="while-editing"
-            />
-            {enabled && !list.loading && list.total > 0 && (
-              <Text style={type.small}>{list.total} kết quả</Text>
-            )}
-          </View>
+          enabled && !list.loading && list.total > 0 ? (
+            <Text
+              accessibilityLiveRegion="polite"
+              style={[type.small, styles.count]}
+            >
+              {list.total} kết quả cho “{debounced}”
+            </Text>
+          ) : undefined
         }
         ListEmptyComponent={
           !enabled ? (
             <EmptyState
               icon="search"
               title="Tìm bài viết"
-              detail="Nhập tiêu đề hoặc nội dung cần tìm."
+              detail="Gõ vài từ trong tiêu đề hoặc nội dung. Kết quả hiện ngay khi bạn ngừng gõ."
             />
           ) : list.loading ? (
-            <LoadingRows />
+            <ListSkeleton variant="post" label="Đang tìm bài viết" />
           ) : list.error ? (
-            <View>
-              <Notice message={list.error} />
-              <TextButton label="Thử lại" onPress={list.reload} />
-            </View>
+            <EmptyState
+              icon="wifi-off"
+              title="Không tìm được lúc này"
+              detail={list.error}
+              action={
+                <Button
+                  label="Thử lại"
+                  icon="refresh-cw"
+                  variant="secondary"
+                  onPress={list.reload}
+                />
+              }
+            />
           ) : (
             <EmptyState
               icon="inbox"
@@ -105,5 +120,14 @@ export function SearchScreen({ navigation }: FeedRootProps<'Search'>) {
 }
 
 const styles = StyleSheet.create({
-  header: { gap: 10, paddingBottom: 6 },
+  bar: {
+    ...shared.contentWidth,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    paddingHorizontal: spacing.gutter - 6,
+    paddingTop: space.xxs,
+    paddingBottom: space.sm,
+  },
+  count: { paddingBottom: space.xxs },
 });

@@ -1,14 +1,19 @@
+// Authentication shell (direction A): plain white page. Sign-in shows the app
+// mark and one line about the app; other steps get a back control. Then a
+// large title, one line of guidance and the form.
 import React, { type ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { BlogCover } from '../../components/BlogCover';
 import {
-  Brand,
-  Content,
-  IconButton,
-  Screen,
-  shared,
-} from '../../components/ui';
-import { type } from '../../theme';
+  KeyboardAvoidingView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Brand, IconButton, shared } from '../../components/ui';
+import { FadeIn } from '../../design/Motion';
+import { HEADING_FONT_SCALE, space } from '../../design/tokens';
+import { colors, spacing, type } from '../../theme';
 
 export function AuthFrame({
   children,
@@ -23,44 +28,79 @@ export function AuthFrame({
   back?: () => void;
   cover?: boolean;
 }) {
+  const heading = (
+    <View style={styles.heading}>
+      <Text
+        accessibilityRole="header"
+        maxFontSizeMultiplier={HEADING_FONT_SCALE}
+        style={type.display}
+      >
+        {title}
+      </Text>
+      <Text style={type.muted}>{detail}</Text>
+    </View>
+  );
+
   return (
-    <Screen bottom>
-      <Content keyboard contentContainerStyle={styles.content}>
-        <View style={styles.brandRow}>
-          {back && (
-            <IconButton name="arrow-left" label="Quay lại" onPress={back} />
-          )}
-          <Brand />
-        </View>
-        {cover && <BlogCover />}
-        <View style={[shared.card, styles.panel]}>
-          <View style={styles.heading}>
-            <Text accessibilityRole="header" style={type.display}>
-              {title}
-            </Text>
-            <Text style={type.muted}>{detail}</Text>
+    <SafeAreaView
+      edges={['top', 'left', 'right', 'bottom']}
+      style={styles.screen}
+    >
+      <KeyboardAvoidingView behavior="padding" style={styles.grow}>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.scroll}
+        >
+          <View style={[styles.bar, cover && styles.barCover]}>
+            {back ? (
+              <IconButton name="chevron-left" label="Quay lại" onPress={back} />
+            ) : (
+              <View style={styles.brandBlock}>
+                <Brand />
+                {cover ? (
+                  <Text
+                    maxFontSizeMultiplier={HEADING_FONT_SCALE}
+                    style={styles.tagline}
+                  >
+                    Đọc, viết và thảo luận về công nghệ.
+                  </Text>
+                ) : null}
+              </View>
+            )}
           </View>
-          {children}
-        </View>
-      </Content>
-    </Screen>
+          <FadeIn style={styles.body}>
+            {heading}
+            {children}
+          </FadeIn>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { maxWidth: 510, gap: 16, paddingTop: 18, paddingBottom: 26 },
-  brandRow: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
+  screen: { flex: 1, backgroundColor: colors.background },
+  grow: { flex: 1 },
+  scroll: { flexGrow: 1, paddingBottom: space.xxl },
+  bar: {
+    ...shared.contentWidth,
+    maxWidth: 520,
+    minHeight: 52,
+    paddingHorizontal: spacing.gutter - 6,
+    justifyContent: 'center',
   },
-  heading: { gap: 2, marginBottom: 1 },
-  panel: {
-    borderRadius: 26,
-    paddingHorizontal: 18,
-    paddingVertical: 18,
-    gap: 15,
-    boxShadow: '0px 8px 28px rgba(39, 25, 60, 0.07)',
+  // Sign-in: the app mark and one line about the app, with room above.
+  barCover: { paddingTop: space.xxl, paddingHorizontal: spacing.gutter },
+  brandBlock: { gap: space.xs },
+  tagline: { ...StyleSheet.flatten(type.muted), fontSize: 17, lineHeight: 22 },
+  body: {
+    ...shared.contentWidth,
+    maxWidth: 520,
+    paddingHorizontal: spacing.gutter,
+    paddingTop: space.md,
+    gap: space.lg,
   },
+  heading: { gap: space.xxs },
 });

@@ -5,6 +5,9 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import ReactTestRenderer from 'react-test-renderer';
 import { categoryApi } from '../src/api/category.api';
 import { postApi } from '../src/api/post.api';
+import { uploadApi } from '../src/api/upload.api';
+import { launchImageLibrary } from 'react-native-image-picker';
+import { PostImage } from '../src/components/feed/PostImage';
 import type { Category, Post } from '../src/api/content.models';
 import { Button, Field } from '../src/components/ui';
 import type { RootStackParams } from '../src/navigation/types';
@@ -39,7 +42,17 @@ const basePost: Post = {
   updated_at: '2026-01-01T00:00:00.000Z',
 };
 
+jest.mock('react-native-image-picker', () => ({ launchImageLibrary: jest.fn() }));
+
 let screen: ReactTestRenderer.ReactTestRenderer;
+
+async function tap(label: string) {
+  const node = screen.root.findAll(
+    n => n.props.accessibilityLabel === label && typeof n.props.onPress === 'function',
+  )[0];
+  expect(node).toBeDefined();
+  await ReactTestRenderer.act(async () => node.props.onPress());
+}
 const goBack = jest.fn();
 
 function makeProps(post: Post) {
@@ -114,7 +127,9 @@ test('renders EditPostScreen with initial post data and selected category from r
   expect(text()).toContain('Chỉnh sửa bài viết');
   expect(field('Tiêu đề *').props.value).toBe('Bài viết chờ duyệt');
   expect(field('Nội dung bài viết *').props.value).toBe('Nội dung ban đầu');
-  expect(field('URL ảnh bìa').props.value).toBe('https://example.com/old.jpg');
+  expect(screen.root.findAllByType(PostImage)[0].props.uri).toBe(
+    'https://example.com/old.jpg',
+  );
   expect(text()).toContain('Đang chọn: Technology');
   const selectedOption = screen.root.findAllByProps({
     accessibilityLabel: 'Chọn danh mục Technology',
@@ -139,7 +154,11 @@ test('edits title, content, thumbnail, category and sends only changed fields in
   await render();
   await change('Tiêu đề *', '  Tiêu đề mới  ');
   await change('Nội dung bài viết *', '  Nội dung mới  ');
-  await change('URL ảnh bìa', 'https://example.com/new.jpg');
+  jest.spyOn(uploadApi, 'image').mockResolvedValue('https://example.com/new.jpg');
+  jest.mocked(launchImageLibrary).mockResolvedValueOnce({
+    assets: [{ uri: 'file:///tmp/new.png', type: 'image/png', fileName: 'new.png' }],
+  });
+  await tap('Đổi ảnh');
   await choose('Design');
   await press('Lưu thay đổi');
 
@@ -180,7 +199,7 @@ test('prevents unnecessary PATCH when no fields changed and sends null when clea
   expect(text()).toContain('Chưa có thay đổi nào để lưu.');
   expect(postApi.update).not.toHaveBeenCalled();
 
-  await change('URL ảnh bìa', '');
+  await tap('Gỡ ảnh');
   await press('Lưu thay đổi');
   expect(postApi.update).toHaveBeenCalledWith(2, { thumbnail: null });
 });

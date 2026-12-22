@@ -9,14 +9,10 @@ import {
   SegmentedTabs,
   SORT_OPTIONS,
 } from '../../components/feed/SegmentedTabs';
-import { LoadingRows } from '../../components/LoadingRows';
-import {
-  EmptyState,
-  Notice,
-  Screen,
-  shared,
-  TextButton,
-} from '../../components/ui';
+import { Button, EmptyState, Screen, shared } from '../../components/ui';
+import { PageHeader } from '../../design/PageHeader';
+import { ListSkeleton } from '../../design/Skeleton';
+import { space } from '../../design/tokens';
 import { useFeedList } from '../../hooks/useFeedList';
 import { useReloadOnFeedChange } from '../../hooks/useFeedSync';
 import type { FeedRootProps } from '../../navigation/feedTypes';
@@ -55,7 +51,7 @@ export function CategoryPostsScreen({
   );
 
   return (
-    <Screen title={category.name} back={navigation.goBack} bottom>
+    <Screen back={navigation.goBack} bottom>
       <FlatList
         data={list.items}
         style={shared.contentWidth}
@@ -64,10 +60,15 @@ export function CategoryPostsScreen({
         renderItem={({ item }) => <PostCard post={item} onPress={openPost} />}
         ListHeaderComponent={
           <View style={styles.header}>
-            {description && <Text style={type.muted}>{description}</Text>}
-            {!list.loading && !list.error && (
-              <Text style={styles.count}>{list.total} bài viết</Text>
-            )}
+            <PageHeader
+              title={category.name}
+              subtitle={
+                list.loading || list.error
+                  ? undefined
+                  : `${list.total} bài viết`
+              }
+            />
+            {description ? <Text style={type.muted}>{description}</Text> : null}
             <SegmentedTabs
               options={SORT_OPTIONS}
               value={sort}
@@ -77,14 +78,27 @@ export function CategoryPostsScreen({
         }
         ListEmptyComponent={
           list.loading ? (
-            <LoadingRows />
+            <ListSkeleton variant="post" label="Đang tải bài viết" />
           ) : list.error ? (
-            <View>
-              <Notice message={list.error} />
-              <TextButton label="Thử lại" onPress={list.reload} />
-            </View>
+            <EmptyState
+              icon="wifi-off"
+              title="Không tải được bài viết"
+              detail={list.error}
+              action={
+                <Button
+                  label="Thử lại"
+                  icon="refresh-cw"
+                  variant="secondary"
+                  onPress={list.reload}
+                />
+              }
+            />
           ) : (
-            <EmptyState icon="inbox" title="Danh mục chưa có bài viết" />
+            <EmptyState
+              icon="inbox"
+              title="Chưa có bài viết"
+              detail="Chuyên mục này chưa có bài nào được duyệt."
+            />
           )
         }
         ListFooterComponent={
@@ -112,6 +126,5 @@ export function CategoryPostsScreen({
 }
 
 const styles = StyleSheet.create({
-  header: { gap: 10, paddingBottom: 6 },
-  count: { fontSize: 13, fontWeight: '700', color: colors.accentDark },
+  header: { gap: space.sm, paddingBottom: space.xs },
 });

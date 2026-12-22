@@ -7,7 +7,6 @@ import Video from 'react-native-video';
 import type { AxiosRequestConfig } from 'axios';
 import App from '../App';
 import { apiClient, endSession, publicClient } from '../src/api/client';
-import { MenuRow } from '../src/components/MenuRow';
 
 type Renderer = ReactTestRenderer.ReactTestRenderer;
 type Reply = { status?: number; data: unknown };
@@ -96,14 +95,6 @@ async function pressLabel(app: Renderer, label: string | RegExp) {
   await ReactTestRenderer.act(async () => target.props.onPress());
 }
 
-async function pressMenu(app: Renderer, title: string) {
-  const row = app.root
-    .findAllByType(MenuRow)
-    .find(node => node.props.title === title);
-  expect(row).toBeDefined();
-  await ReactTestRenderer.act(async () => row?.props.onPress());
-}
-
 beforeEach(() => {
   calls.length = 0;
 });
@@ -130,10 +121,8 @@ test('admin duyệt bài: bài biến mất khỏi danh sách và tổng số gi
     return undefined;
   });
 
-  await pressLabel(app, /^Cá nhân, tab/);
-  await pressMenu(app, 'Bảng quản trị');
-  await pressMenu(app, 'Kiểm duyệt bài viết');
-  expect(texts(app)).toContain('2 bài viết · Chờ duyệt');
+  // Admin accounts open on Kiểm duyệt, which starts with pending posts.
+  expect(texts(app)).toContain('2 bài viết chờ duyệt');
 
   const approve = app.root.findAll(
     node =>
@@ -143,7 +132,7 @@ test('admin duyệt bài: bài biến mất khỏi danh sách và tổng số gi
   await ReactTestRenderer.act(async () => approve.props.onPress());
 
   expect(calls).toContain('PATCH /admin/posts/1/approve');
-  expect(texts(app)).toContain('1 bài viết · Chờ duyệt');
+  expect(texts(app)).toContain('1 bài viết chờ duyệt');
   expect(texts(app)).not.toContain('Bài 1');
   expect(texts(app)).toContain('Bài 2');
 });
