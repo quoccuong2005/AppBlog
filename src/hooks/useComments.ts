@@ -35,8 +35,9 @@ function countReplies(items: Comment[]): number {
   );
 }
 
-export function useComments(postId: number) {
+export function useComments(postId: number, focusCommentId?: number) {
   const [items, setItems] = useState<Comment[]>([]);
+  const [focusedThread, setFocusedThread] = useState<Comment | null>(null);
   const [loadedPostId, setLoadedPostId] = useState(postId);
   const [total, setTotal] = useState(0);
   const [hasLoaded, setHasLoaded] = useState(false);
@@ -52,7 +53,7 @@ export function useComments(postId: number) {
   const mounted = useRef(true);
   const postRef = useRef(postId);
   const itemsRef = useRef(items);
-  itemsRef.current = items;
+  itemsRef.current = focusedThread ? [...items, focusedThread] : items;
 
   if (postRef.current !== postId) {
     postRef.current = postId;
@@ -86,7 +87,10 @@ export function useComments(postId: number) {
             ? Math.min(Math.max(cursor.current.page, 1), MAX_REFRESH_PAGES)
             : page;
         const fetched: Comment[] = [];
-        let result = await commentApi.list(postId, page, LIMIT, request.signal);
+        let result = page === 1 && focusCommentId !== undefined
+          ? await commentApi.list(postId, page, LIMIT, request.signal, focusCommentId)
+          : await commentApi.list(postId, page, LIMIT, request.signal);
+        const nextFocusedThread = result.focusedThread ?? null;
         let fetchedPage = page;
         const stale = () =>
           !mounted.current ||
@@ -108,6 +112,7 @@ export function useComments(postId: number) {
         cursor.current = { page: fetchedPage, hasNext: result.hasNext };
         if (page === 1) {
           setHasLoaded(true);
+          setFocusedThread(nextFocusedThread);
         }
         setTotal(result.total);
         setItems(previous =>
@@ -140,13 +145,14 @@ export function useComments(postId: number) {
         }
       }
     },
-    [postId],
+    [postId, focusCommentId],
   );
 
   useEffect(() => {
     mounted.current = true;
     setLoadedPostId(postId);
     setItems([]);
+    setFocusedThread(null);
     setTotal(0);
     setHasLoaded(false);
     cursor.current = { page: 0, hasNext: false };
@@ -248,6 +254,9 @@ export function useComments(postId: number) {
 
   return {
     items: loadedPostId === postId ? items : [],
+    focusedThread: loadedPostId === postId ? focusedThread : null,
+    hasFocusComment: loadedPostId === postId && focusCommentId !== undefined &&
+      hasCommentInTree(itemsRef.current, focusCommentId),
     /** Server `total`: number of ROOT comments (drives root pagination). */
     total: loadedPostId === postId ? total : 0,
     /** Root comments currently loaded. */

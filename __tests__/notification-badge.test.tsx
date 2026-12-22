@@ -1,7 +1,8 @@
 import React from 'react';
+import { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { AppState, FlatList, Text } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
-import { apiClient, endSession, startSession } from '../src/api/client';
+import { apiClient, endSession, publicClient, startSession } from '../src/api/client';
 import { TextButton } from '../src/components/ui';
 import { RootNavigator } from '../src/navigation/RootNavigator';
 
@@ -12,6 +13,7 @@ jest.mock('../src/auth/AuthContext', () => ({
 }));
 
 jest.mock('react-native-render-html', () => 'RenderHtml');
+jest.mock('../src/hooks/useCommentSocket', () => ({ useCommentSocket: () => 'idle' }));
 
 test('shows new notifications on the tab and clears the badge after reading', async () => {
   const originalAdapter = apiClient.defaults.adapter;
@@ -181,3 +183,110 @@ test.each([true, false])(
     }
   },
 );
+
+function reply(config: InternalAxiosRequestConfig, data: unknown, status = 200) {
+  return { config, data, headers: {}, status, statusText: status === 200 ? 'OK' : 'Not Found' };
+}
+
+async function openFromNotifications(
+  fetch: NonNullable<typeof apiClient.defaults.adapter>,
+  hint: string,
+  verify: (app: ReactTestRenderer.ReactTestRenderer) => void,
+) {
+  const originalAdapter = apiClient.defaults.adapter;
+  const originalPublicAdapter = publicClient.defaults.adapter;
+  let app: ReactTestRenderer.ReactTestRenderer | undefined;
+  apiClient.defaults.adapter = fetch;
+  publicClient.defaults.adapter = fetch;
+  try {
+    await startSession({ accessToken: 'test-access', refreshToken: 'test-refresh' });
+    await ReactTestRenderer.act(async () => {
+      app = ReactTestRenderer.create(<RootNavigator />);
+    });
+    const tab = app!.root.findAll(node => {
+      const label = node.props['aria-label'] ?? node.props.accessibilityLabel;
+      return typeof label === 'string' && label.startsWith('Thông báo') &&
+        typeof node.props.onPress === 'function';
+    })[0];
+    await ReactTestRenderer.act(async () => tab.props.onPress());
+    const list = app!.root.findAllByType(FlatList).find(
+      view => view.props.data?.some((item: { id: number }) => item.id === 51),
+    );
+    const row = list?.props.renderItem({ item: list.props.data[0] });
+    expect(row?.props.accessibilityHint).toBe(hint);
+    expect(row?.props.disabled).toBe(false);
+    await ReactTestRenderer.act(async () => row?.props.onPress());
+    verify(app!);
+  } finally {
+    await ReactTestRenderer.act(async () => app?.unmount());
+    apiClient.defaults.adapter = originalAdapter;
+    publicClient.defaults.adapter = originalPublicAdapter;
+    await endSession();
+  }
+}
+
+test('a read reply notification focuses its nested comment outside the first page', async () => {
+  const loadThread = jest.fn();
+  const readNotification = jest.fn();
+  await openFromNotifications(async config => {
+    if (config.url === '/notifications') {
+      return reply(config, { notifications: [{
+        id: 51, type: 'new_comment', ref_id: 99, is_read: true, message: 'Có bình luận mới',
+      }], unread_count: 0 });
+    }
+    if (config.url === '/notifications/51/target') {
+      return reply(config, { target: { kind: 'comment', slug: 'reply-post', comment_id: 99 } });
+    }
+    if (config.url === '/posts/reply-post') {
+      return reply(config, { post: { id: 42, slug: 'reply-post', title: 'Bài có trả lời', content: 'Nội dung', status: 'approved' } });
+    }
+    if (config.url === '/posts/42/comments') {
+      loadThread(config.params);
+      return reply(config, {
+        comments: [{ id: 1, content: 'Bình luận trang đầu' }],
+        focused_thread: {
+          id: 98, content: 'Bình luận cha',
+          replies: [{ id: 99, parent_id: 98, content: 'Trả lời từ thông báo' }],
+        },
+        total: 21,
+        page: 1,
+      });
+    }
+    if (config.url === '/notifications/51/read') readNotification();
+    return reply(config, { posts: [], categories: [], total: 0 });
+  }, 'Mở bình luận', app => {
+    const texts = app.root.findAllByType(Text).map(node => node.props.children);
+    expect(texts).toContain('Bình luận từ thông báo');
+    expect(texts).toContain('Trả lời từ thông báo');
+    expect(texts).toContain('Bình luận trang đầu');
+    expect(loadThread).toHaveBeenCalledWith({ page: 1, limit: 20, focus_comment_id: 99 });
+    expect(readNotification).not.toHaveBeenCalled();
+  });
+});
+
+test.each([true, false])('opens a report result with target details available=%s', async available => {
+  const readNotification = jest.fn();
+  await openFromNotifications(async config => {
+    if (config.url === '/notifications') {
+      return reply(config, { notifications: [{
+        id: 51, type: 'report_resolved', ref_id: '18', is_read: false,
+        message: 'Quản trị viên đã xử lý báo cáo của bạn.',
+      }], unread_count: 1 });
+    }
+    if (config.url === '/notifications/51/target') {
+      if (!available) {
+        throw new AxiosError('Not Found', undefined, config, undefined, reply(config, {}, 404));
+      }
+      return reply(config, {
+        target: { kind: 'report', report_id: 18, status: 'resolved', target_type: 'comment', reason: 'Nội dung spam' },
+      });
+    }
+    if (config.url === '/notifications/51/read') readNotification();
+    return reply(config, { posts: [], categories: [], total: 0 });
+  }, 'Mở kết quả báo cáo', app => {
+    const texts = app.root.findAllByType(Text).map(node => node.props.children).flat().join(' ');
+    expect(texts).toContain('Báo cáo #18');
+    expect(texts).toContain(available ? 'Nội dung spam' : 'Quản trị viên đã xử lý báo cáo của bạn.');
+    expect(readNotification).toHaveBeenCalledTimes(1);
+  });
+});

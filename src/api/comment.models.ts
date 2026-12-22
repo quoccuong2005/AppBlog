@@ -15,6 +15,7 @@ export interface Comment {
 }
 export interface CommentPage {
   items: Comment[];
+  focusedThread?: Comment;
   total: number;
   page: number;
   limit: number;
@@ -73,7 +74,8 @@ export function parseCommentPage(value: unknown, requestedPage: number, requeste
   const resolvedPage = Number.isSafeInteger(page) && page > 0 ? page : requestedPage;
   const resolvedLimit = Number.isSafeInteger(limit) && limit > 0 ? limit : requestedLimit;
   const resolvedTotal = Number.isSafeInteger(total) && total >= 0 ? total : items.length;
-  return { items, total: resolvedTotal, page: resolvedPage, limit: resolvedLimit, // An empty page always ends paging, so a stale total can never cause a GET loop.
+  const focusedThread = payload.focused_thread ? parseComment(payload.focused_thread, seen) : null;
+  return { items, ...(focusedThread ? {focusedThread} : {}), total: resolvedTotal, page: resolvedPage, limit: resolvedLimit, // An empty page always ends paging, so a stale total can never cause a GET loop.
     hasNext: items.length > 0 && resolvedPage * resolvedLimit < resolvedTotal };
 }
 

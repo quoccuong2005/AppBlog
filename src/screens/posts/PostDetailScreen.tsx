@@ -58,7 +58,7 @@ export function PostDetailScreen({
   route,
   navigation,
 }: FeedRootProps<'PostDetail'>) {
-  const { slug, postId, fallbackPost } = route.params;
+  const { slug, postId, fallbackPost, focusCommentId } = route.params;
   const { width } = useWindowDimensions();
   const { state } = useAuth();
   const isAdmin = state.user?.role === 'admin';
@@ -70,6 +70,21 @@ export function PostDetailScreen({
   const [menuOpen, setMenuOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [commentsRefreshKey, setCommentsRefreshKey] = useState(0);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const scrolledCommentId = useRef<number | undefined>(undefined);
+  const scrollToComment = useCallback((view: React.ComponentRef<typeof View>) => {
+    const scroll = scrollRef.current;
+    const content = scroll?.getInnerViewRef();
+    if (focusCommentId === undefined || !scroll || !content || scrolledCommentId.current === focusCommentId) {
+      return;
+    }
+    view.measureLayout(content, (_x, y) => {
+      if (scrollRef.current === scroll && scrolledCommentId.current !== focusCommentId) {
+        scrolledCommentId.current = focusCommentId;
+        scroll.scrollTo({ y: Math.max(0, y - 12), animated: true });
+      }
+    }, () => {});
+  }, [focusCommentId]);
   const likeBusy = useRef(false);
   const postRef = useRef(post);
   postRef.current = post;
@@ -309,6 +324,7 @@ export function PostDetailScreen({
     <Screen bottom>
       {topBar}
       <ScrollView
+        ref={scrollRef}
         style={shared.grow}
         contentContainerStyle={[shared.contentWidth, styles.scroll]}
         refreshControl={
@@ -405,6 +421,8 @@ export function PostDetailScreen({
         )}
 
         <CommentSection key={post.id} postId={post.id} postAuthorId={post.author_id} commentLocked={post.comment_locked}
+          focusCommentId={focusCommentId}
+          onFocusedLayout={scrollToComment}
           refreshKey={commentsRefreshKey}
           onCountChange={count => setPost(current => current && current.comment_count !== count ? {...current, comment_count: count} : current)} />
       </ScrollView>

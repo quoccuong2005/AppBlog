@@ -4,8 +4,11 @@ import type { EntityId } from './models';
 
 const idPath = (id: EntityId) => encodeURIComponent(String(id));
 export const commentApi = {
-  async list(postId: EntityId, page = 1, limit = 20, signal?: AbortSignal) {
-    const {data} = await publicClient.get(`/posts/${idPath(postId)}/comments`, {params: {page, limit}, signal});
+  async list(postId: EntityId, page = 1, limit = 20, signal?: AbortSignal, focusCommentId?: number) {
+    const {data} = await publicClient.get(`/posts/${idPath(postId)}/comments`, {
+      params: {page, limit, ...(focusCommentId === undefined ? {} : {focus_comment_id: focusCommentId})},
+      signal,
+    });
     return parseCommentPage(data, page, limit);
   },
   async create(postId: EntityId, body: CreateCommentRequest) {

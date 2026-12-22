@@ -11,6 +11,44 @@ export interface Notification {
   created_at?: string;
 }
 
+export type ReportResult = {
+  kind: 'report';
+  report_id: number;
+  status: 'resolved' | 'dismissed' | null;
+  target_type: 'post' | 'comment' | null;
+  reason: string | null;
+};
+
+type NotificationTarget =
+  | { kind: 'comment'; slug: string; comment_id: number }
+  | ReportResult;
+
+export function notificationReference(value: unknown): number | undefined {
+  const id = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : undefined;
+}
+
+function parseTarget(data: unknown): NotificationTarget {
+  const target = record(record(responseData(data)).target);
+  const commentId = notificationReference(target.comment_id);
+  if (target.kind === 'comment' && commentId && typeof target.slug === 'string' && target.slug) {
+    return { kind: 'comment', comment_id: commentId, slug: target.slug };
+  }
+  const reportId = notificationReference(target.report_id);
+  if (target.kind === 'report' && reportId) {
+    return {
+      kind: 'report',
+      report_id: reportId,
+      status: target.status === 'resolved' || target.status === 'dismissed' ? target.status : null,
+      target_type: target.target_type === 'comment' || target.target_type === 'post'
+        ? target.target_type
+        : null,
+      reason: typeof target.reason === 'string' ? target.reason : null,
+    };
+  }
+  throw new Error('Máy chủ trả về chi tiết thông báo không hợp lệ.');
+}
+
 async function list(page: number, limit: number, signal: AbortSignal) {
   const { data } = await apiClient.get('/notifications', {
     params: { page, limit },
@@ -41,6 +79,13 @@ async function list(page: number, limit: number, signal: AbortSignal) {
 
 export const notificationsApi = {
   list,
+  async target(id: EntityId, signal: AbortSignal) {
+    const { data } = await apiClient.get(
+      `/notifications/${encodeURIComponent(String(id))}/target`,
+      { signal },
+    );
+    return parseTarget(data);
+  },
   async unreadCount(signal: AbortSignal) {
     const seen = new Set<string>();
     let unread = 0;

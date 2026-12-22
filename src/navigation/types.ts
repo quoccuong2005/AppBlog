@@ -1,5 +1,6 @@
 import type { NavigatorScreenParams } from '@react-navigation/native';
 import type { Post } from '../api/content.models';
+import type { EntityId } from '../api/models';
 
 export type AuthStackParams = {
   Login: { email?: string; message?: string } | undefined;
@@ -33,6 +34,12 @@ export type RootStackParams = {
   EditPost: { post: Post };
   MyPosts: undefined;
   LikedPosts: undefined;
+  ReportResult: {
+    notificationId: EntityId;
+    reportId?: number;
+    message: string;
+    notifiedAt?: string;
+  };
   ChangePassword: undefined;
   Admin: NavigatorScreenParams<AdminStackParams> | undefined;
 } & import('./feedTypes').FeedRootParams;

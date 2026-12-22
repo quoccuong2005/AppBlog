@@ -1,5 +1,5 @@
 import React from 'react';
-import {Text, View} from 'react-native';
+import {StyleSheet, Text, View} from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
 import type {Comment} from '../src/api/comment.models';
 import {CommentItem, MAX_INDENT_DEPTH} from '../src/components/comments/CommentItem';
@@ -41,8 +41,8 @@ test('renders a deep multi-level tree and stops indenting after MAX_INDENT_DEPTH
   const screen = await render(tree);
   const contents = screen.root.findAllByType(Text).map(item => item.props.children);
   for (let id = 1; id <= 8; id += 1) expect(contents).toContain(`c${id}`);
-  const cards = screen.root.findAllByType(View).filter(item => Array.isArray(item.props.style) && item.props.style.length === 2);
-  const margins = cards.map(item => (item.props.style[1] ?? {}).marginLeft ?? 0);
+  const margins = screen.root.findAllByType(View)
+    .map(item => StyleSheet.flatten(item.props.style)?.marginLeft ?? 0);
   expect(margins.filter(value => value > 0)).toHaveLength(MAX_INDENT_DEPTH);
   await ReactTestRenderer.act(async () => screen.unmount());
 });

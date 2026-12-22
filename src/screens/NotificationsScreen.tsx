@@ -9,7 +9,12 @@ import {
   View,
 } from 'react-native';
 import { isTrue } from '../api/models';
-import { notificationsApi, type Notification } from '../api/notifications.api';
+import { statusOf } from '../api/client';
+import {
+  notificationReference,
+  notificationsApi,
+  type Notification,
+} from '../api/notifications.api';
 import { LoadingRows } from '../components/LoadingRows';
 import {
   EmptyState,
@@ -41,19 +46,6 @@ function notificationDate(value?: string) {
     : date.toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
 }
 
-function approvedPostId(notification: Notification) {
-  if (notification.type !== 'post_approved') {
-    return undefined;
-  }
-  const id = notification.ref_id;
-  const postId = typeof id === 'string' && /^\d+$/.test(id) ? Number(id) : id;
-  return typeof postId === 'number' &&
-    Number.isSafeInteger(postId) &&
-    postId > 0
-    ? postId
-    : undefined;
-}
-
 type NotificationsScreenProps = {
   unread: number;
   onRead: () => void;
@@ -68,6 +60,7 @@ export function NotificationsScreen({
   const navigation =
     useNavigation<FeedTabProps<'Notifications'>['navigation']>();
   const isFocused = useIsFocused();
+  const targetRequest = useRef<AbortController | null>(null);
   const lastVisibleUnread = useRef(unread);
   const { reload } = list;
   const loadedUnread = list.items.filter(item => !isTrue(item.is_read)).length;
@@ -81,15 +74,43 @@ export function NotificationsScreen({
       }
     }
   }, [isFocused, reload, unread]);
+  useEffect(() => () => targetRequest.current?.abort(), [isFocused]);
 
   function openNotification(notification: Notification, postId?: number) {
-    if (postId !== undefined) {
-      navigation.navigate('PostDetail', { postId });
-    }
-    if (isTrue(notification.is_read)) {
-      return;
-    }
     mutation.submit(async () => {
+      if (postId !== undefined) {
+        navigation.navigate('PostDetail', { postId });
+      } else if (notification.type === 'report_resolved') {
+        navigation.navigate('ReportResult', {
+          notificationId: notification.id,
+          reportId: notificationReference(notification.ref_id),
+          message: notification.message,
+          notifiedAt: notification.created_at,
+        });
+      } else if (notification.type === 'new_comment') {
+        const request = new AbortController();
+        targetRequest.current = request;
+        try {
+          const target = await notificationsApi.target(notification.id, request.signal);
+          if (request.signal.aborted) return;
+          if (target.kind !== 'comment') {
+            throw new Error('Thông báo này không trỏ tới bình luận.');
+          }
+          navigation.navigate('PostDetail', {
+            slug: target.slug,
+            focusCommentId: target.comment_id,
+          });
+        } catch (failure) {
+          if (request.signal.aborted) return;
+          if (statusOf(failure) !== 404) {
+            throw failure;
+          }
+          mutation.setError('Không mở được bình luận từ thông báo này.');
+        } finally {
+          targetRequest.current = null;
+        }
+      }
+      if (isTrue(notification.is_read)) return;
       await notificationsApi.read(notification.id);
       list.setItems(items =>
         items.map(item =>
@@ -173,16 +194,25 @@ export function NotificationsScreen({
         }
         renderItem={({ item }) => {
           const read = isTrue(item.is_read);
-          const postId = approvedPostId(item);
-          const opensPost = postId !== undefined;
+          const postId = item.type === 'post_approved' ? notificationReference(item.ref_id) : undefined;
+          const openHint = postId !== undefined
+            ? 'Mở bài viết'
+            : item.type === 'new_comment'
+            ? 'Mở bình luận'
+            : item.type === 'report_resolved'
+            ? 'Mở kết quả báo cáo'
+            : undefined;
+          const title = item.title || (item.type === 'new_comment'
+            ? 'Bình luận mới'
+            : item.type === 'report_resolved'
+            ? 'Kết quả báo cáo'
+            : 'Thông báo');
           return (
             <Pressable
-              accessibilityRole={opensPost || !read ? 'button' : undefined}
-              accessibilityHint={
-                opensPost ? 'Mở bài viết' : read ? undefined : 'Đánh dấu đã đọc'
-              }
+              accessibilityRole={openHint || !read ? 'button' : undefined}
+              accessibilityHint={openHint ?? (read ? undefined : 'Đánh dấu đã đọc')}
               disabled={
-                (!opensPost && read) || mutation.busy || list.mode !== 'ready'
+                (!openHint && read) || mutation.busy || list.mode !== 'ready'
               }
               onPress={() => openNotification(item, postId)}
               style={({ pressed }) => [
@@ -200,8 +230,8 @@ export function NotificationsScreen({
                 />
               </View>
               <View style={shared.grow}>
-                <Text style={type.title}>{item.title}</Text>
-                <Text style={type.muted}>{item.message}</Text>
+                <Text style={type.title}>{title}</Text>
+                <Text style={type.muted} numberOfLines={item.type === 'report_resolved' ? 3 : undefined}>{item.message}</Text>
                 {item.created_at && (
                   <Text style={[type.small, styles.date]}>
                     {notificationDate(item.created_at)}
@@ -209,7 +239,7 @@ export function NotificationsScreen({
                 )}
               </View>
               {!read && <View style={styles.dot} />}
-              {opensPost && (
+              {openHint && (
                 <View style={styles.postLink}>
                   <Icon name="chevron-right" size={16} color={colors.muted} />
                 </View>

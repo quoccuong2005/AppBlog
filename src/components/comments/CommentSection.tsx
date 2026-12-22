@@ -24,13 +24,18 @@ const SOCKET_STATUS_META: Partial<
   },
 };
 
-export function CommentSection({postId, postAuthorId = null, commentLocked, refreshKey = 0, onCountChange}: {
+export function CommentSection({postId, postAuthorId = null, commentLocked, refreshKey = 0, onCountChange, focusCommentId, onFocusedLayout}: {
   postId: number; postAuthorId?: number | null; commentLocked: boolean; refreshKey?: number; onCountChange?: (count: number) => void;
+  focusCommentId?: number; onFocusedLayout?: (view: React.ComponentRef<typeof View>) => void;
 }) {
   const {state} = useAuth();
   const viewerId = state.status === 'signedIn' ? state.user.id : null;
   const isAdmin = state.status === 'signedIn' && state.user.role === 'admin';
-  const comments = useComments(postId);
+  const comments = useComments(postId, focusCommentId);
+  const focusedThread = comments.focusedThread;
+  const visibleComments = focusedThread
+    ? [focusedThread, ...comments.items.filter(item => String(item.id) !== String(focusedThread.id))]
+    : comments.items;
   const socketStatus = useCommentSocket(postId, {
     onNewComment: comments.handleNewComment,
     onUpdateComment: comments.handleUpdateComment,
@@ -103,8 +108,12 @@ export function CommentSection({postId, postAuthorId = null, commentLocked, refr
     </View>
     {comments.mode === 'initial' && <ActivityIndicator accessibilityLabel="Đang tải bình luận" color={colors.accent} />}
     {comments.error && <View><Text style={styles.error}>{comments.error}</Text><TextButton label="Thử lại bình luận" onPress={comments.retry} /></View>}
-    {comments.mode !== 'initial' && comments.items.length === 0 && !comments.error && <Text style={type.muted}>Chưa có bình luận.</Text>}
-    {comments.items.map(comment => <CommentItem key={String(comment.id)} comment={comment} viewerId={viewerId} isAdmin={isAdmin} postAuthorId={postAuthorId} locked={commentLocked} busy={comments.busy}
+    {focusCommentId !== undefined && comments.hasLoaded && comments.mode === 'ready' && !comments.hasFocusComment && !comments.error &&
+      <Text style={type.muted}>Bình luận trong thông báo không còn hiển thị.</Text>}
+    {comments.mode !== 'initial' && visibleComments.length === 0 && !comments.error && <Text style={type.muted}>Chưa có bình luận.</Text>}
+    {visibleComments.map(comment => <CommentItem key={String(comment.id)} comment={comment} viewerId={viewerId} isAdmin={isAdmin} postAuthorId={postAuthorId} locked={commentLocked} busy={comments.busy}
+      focusCommentId={focusCommentId}
+      onFocusedLayout={onFocusedLayout}
       onReply={item => {setEditing(null);setTarget(item);setDraft('');}}
       onEdit={item => {setTarget(null);setEditing(item);setDraft(item.content);}}
       onDelete={remove}
