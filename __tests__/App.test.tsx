@@ -70,7 +70,7 @@ test.each(['onEnd', 'onError'] as const)(
   'opens the app after the startup video fires %s',
   async event => {
     const app = await renderApp(true);
-    expect(textOf(app.root)).toContain('Bỏ qua');
+    expect(textOf(app.root)).not.toContain('Bỏ qua');
     expect(textOf(app.root)).not.toContain('Đăng nhập');
     await ReactTestRenderer.act(async () =>
       app.root.findByType(Video).props[event](),

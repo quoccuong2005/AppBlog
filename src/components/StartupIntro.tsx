@@ -1,8 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Image, StyleSheet, View } from 'react-native';
 import Video, { ViewType } from 'react-native-video';
-import { colors } from '../theme';
 
 const introSource = { uri: require('../assets/devlog-intro.mp4') };
 const introTimeoutMs = 7000;
@@ -39,16 +37,6 @@ export function StartupIntro({ onFinish }: { onFinish: () => void }) {
           />
         </View>
       )}
-      <SafeAreaView edges={['right', 'bottom']} style={styles.actions}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Bỏ qua intro"
-          onPress={onFinish}
-          style={({ pressed }) => [styles.skip, pressed && styles.pressed]}
-        >
-          <Text style={styles.skipLabel}>Bỏ qua</Text>
-        </Pressable>
-      </SafeAreaView>
     </View>
   );
 }
@@ -62,16 +50,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   mark: { width: 72, height: 72, borderRadius: 36 },
-  actions: { position: 'absolute', right: 18, bottom: 18 },
-  skip: {
-    minHeight: 44,
-    borderRadius: 22,
-    paddingHorizontal: 18,
-    justifyContent: 'center',
-    backgroundColor: colors.lavender,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  pressed: { opacity: 0.75 },
-  skipLabel: { color: colors.accentDark, fontSize: 14, fontWeight: '700' },
 });
