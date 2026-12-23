@@ -6,7 +6,6 @@ import { Screen } from '../../components/ui';
 import { COMPACT_FONT_SCALE, ev } from '../../design/tokens';
 import type { AdminFeedProps } from '../../navigation/feedTypes';
 import type { ModerationSection } from '../../navigation/types';
-import { colors } from '../../theme';
 import { AdminCommentsScreen } from './AdminCommentsScreen';
 import { AdminPostApprovalScreen } from './AdminPostApprovalScreen';
 import { AdminReportsScreen } from './AdminReportsScreen';
@@ -112,10 +111,13 @@ export function AdminModerationScreen({
                   {item.label}
                 </Text>
                 {count > 0 && (
-                  <View style={styles.count}>
+                  <View style={[styles.count, active && styles.countActive]}>
                     <Text
                       maxFontSizeMultiplier={COMPACT_FONT_SCALE}
-                      style={styles.countText}
+                      style={[
+                        styles.countText,
+                        active && styles.countTextActive,
+                      ]}
                     >
                       {count}
                     </Text>
@@ -153,23 +155,25 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 10,
   },
-  label: { fontSize: 15, lineHeight: 20, color: ev.muted },
-  labelActive: { color: ev.ink, fontWeight: '600' },
+  label: { fontSize: 15, lineHeight: 20, fontWeight: '600', color: ev.muted },
+  labelActive: { color: ev.ink, fontWeight: '700' },
   count: {
     minWidth: 20,
     height: 20,
     borderRadius: 10,
     paddingHorizontal: 6,
-    backgroundColor: colors.amberBg,
+    backgroundColor: '#E5E5EA',
     alignItems: 'center',
     justifyContent: 'center',
   },
+  countActive: { backgroundColor: ev.ink },
   countText: {
     fontSize: 12,
-    fontWeight: '600',
-    color: colors.amber,
+    fontWeight: '700',
+    color: ev.ink,
     fontVariant: ['tabular-nums'],
   },
+  countTextActive: { color: ev.surface },
   underline: { height: 2, marginHorizontal: 12, borderRadius: 1 },
   underlineOn: { backgroundColor: ev.ink },
 });

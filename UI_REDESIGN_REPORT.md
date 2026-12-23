@@ -154,6 +154,22 @@ Test chỉnh do UI thay đổi có chủ đích: `App.test` kiểm "Chờ duyệ
 - **Chưa kiểm trên Simulator:** gửi bài kèm danh mục đề xuất (là mutation Production).
 - **Giới hạn phía backend (không thuộc phạm vi app):** app chỉ ẩn danh mục rỗng. Backend vẫn cho mọi user gọi thẳng POST /categories, và dòng danh mục vẫn được tạo khi gửi bài (dù bị ẩn tới khi bài được duyệt). Muốn chặn triệt để thì nhóm backend cần chỉ cho Admin tạo danh mục, hoặc thêm trạng thái duyệt cho danh mục. Các danh mục rác đang có trong DB cần Admin dọn.
 
+**Theme đơn sắc và tiêu đề bình luận (2026-12-23, người dùng yêu cầu):**
+- Bỏ màu tím. `accent` đổi thành `#1C1C1E`, `accentDark` thành `#000000`. Các nền tím nhạt (`lavender`, `lilac`, `highlight`) đổi sang xám iOS. Lớp phủ trên ảnh và màu trên nền hero dùng đen/trắng trung tính. Hiệu ứng like burst dùng màu đỏ của tim.
+- Giữ nguyên: màu dữ liệu của donut (bảng màu phân loại đã kiểm định) và màu cú pháp code (bảng màu Xcode), vì đây không phải màu theme.
+- Link trong bài vẫn có gạch chân nên không phụ thuộc vào màu để nhận ra.
+- Tiêu đề "Bình luận" không còn hiện số. Nhãn VoiceOver vẫn đọc "Bình luận (N)". Số trên toolbar dưới cùng của PostDetail giữ nguyên.
+- `tsc`, ESLint và Jest (27/27 suite, 224/224 test) đều PASS. Đã xem PostDetail trên Simulator.
+- Phân cấp khi đơn sắc, không dựa vào màu:
+  - Tiêu đề là chữ đen đậm và to; tiêu đề bài trong feed tăng lên bold 700.
+  - Nội dung là chữ đen thường.
+  - Nhãn danh mục phía trên tiêu đề (feed, PostDetail) đổi sang xám semibold, để đọc thành nhãn chứ không thành tiêu đề thứ hai.
+  - Thông tin phụ (tác giả, thời gian, lượt xem) là chữ xám nhỏ.
+  - Chữ bấm được (TextButton, "Mới nhất") là chữ đen semibold kèm icon.
+  - Nút chính nền đen chữ trắng, nút phụ nền xám.
+  - Mục đang chọn đảo màu (nền đen chữ trắng) hoặc có gạch chân đen.
+  - Link trong bài có gạch chân.
+
 ## 8. Remaining issues
 
 **Chưa kiểm thử với hướng A, không tuyên bố PASS:**
@@ -186,3 +202,91 @@ Test chỉnh do UI thay đổi có chủ đích: `App.test` kiểm "Chờ duyệ
 - **Không được commit:** `.agents/`, `.claude/`, `skills-lock.json`, mọi ảnh chụp màn hình.
 
 **Ghi chú môi trường:** emoji (🔥, 👏) hiển thị thành ô "?" trên Simulator iOS 26.3, kể cả trong ô nhập gốc của iOS, nên đây là lỗi của Simulator, không phải code app. Cần kiểm tra lại trên máy thật.
+
+## 10. Đợt Threads-style (nhánh `feature/tv3-ui-threads`)
+
+Làm theo mockup đã duyệt trên canvas, dựa trên bản đơn sắc. Chỉ đổi giao diện; không đổi API, route, phân quyền hay luồng dữ liệu.
+
+**Đã đổi:**
+- Dòng bài (`HomePostCard`, dùng ở Trang chủ, Chuyên mục, Tìm kiếm, Bài đã thích): ảnh đại diện bên trái; dòng "tác giả › chuyên mục · thời gian"; tiêu đề đậm; đoạn trích 2 dòng; ảnh bìa rộng hết dòng; nút Bình luận. Các dòng nối nhau, ngăn bằng một đường mảnh.
+- Đoạn trích: API trả về đầu nội dung dạng Markdown hoặc HTML thô. Hàm mới `plainExcerpt` bỏ khối code, công thức, thẻ HTML, đích liên kết, dấu nhấn và dấu tiêu đề.
+- Thích ngay trên feed: chỉ hiện khi API danh sách có gửi dữ liệu thích (trường mới `like_known` trong `parseFeedPost`). Hiện `GET /posts` **không** gửi `likes_count` hay `is_liked`, nên trên Production nút tim bị ẩn ở feed. Lý do: `POST /posts/:id/like` là bật/tắt, đoán sai trạng thái sẽ bỏ thích ngoài ý muốn. Khi có dữ liệu: cập nhật ngay, chỉ một request mỗi lúc, hoàn tác và báo lỗi khi máy chủ lỗi; khách được mời đăng nhập. VoiceOver dùng custom action "Thích / Xem bình luận" trên dòng bài.
+- Trang chủ: tiêu đề "AppBlog" gọn kèm nút tìm; danh mục là các chip tròn, chip chọn tô đen; chip sắp xếp nằm cuối cùng hàng. Bài ghim nằm đầu danh sách dạng dòng thường, ghi "Đã ghim". Bỏ dòng chào và banner ghim riêng.
+- Thanh tab: tab "Viết bài" là ô "+" xám, ô tô đen khi đang mở; VoiceOver vẫn đọc "Viết bài". Route `Create` giữ nguyên.
+- Chi tiết bài: tác giả (ảnh, tên) lên trên tiêu đề; dòng phụ "thời gian · chuyên mục · lượt xem"; tiêu đề 26pt, đậm 800.
+- Cá nhân: tên lớn bên trái, ảnh đại diện bên phải; nút "Sửa hồ sơ" chuyển từ menu vào khối thông tin.
+- Thông báo: dòng chưa đọc có nền xám kéo hết chiều ngang; skeleton dạng dòng phẳng.
+- Admin: dòng duyệt bài dùng bố cục giống feed. Nút "Duyệt bài" và "Duyệt lại" tô đen; "Từ chối", "Ẩn bài", "Hiện lại" là nút viền; "Xoá" là nút viền với biểu tượng đỏ. Bộ lọc trạng thái và các `FilterChips` (Bài của tôi, Báo cáo) thành chip tròn. Số đếm trên tab Kiểm duyệt đổi sang đen/xám.
+
+**Kiểm thử:**
+- `tsc` sạch; ESLint `src` và `__tests__` sạch; Prettier sạch trên các file nguồn đã sửa; Jest **229/229 PASS**.
+- Test mới:
+  - thích từ feed: cập nhật ngay, đúng 1 request, hoàn tác khi lỗi;
+  - khách bấm thích trên feed: hiện màn đăng nhập, không gửi request;
+  - feed ẩn nút thích khi API không gửi dữ liệu thích;
+  - `plainExcerpt`.
+- Simulator (iPhone 16 Pro, iOS 26.3, Light), đọc dữ liệu Production, không mutation:
+  - đã xem Trang chủ, Chi tiết bài, Cá nhân và thanh tab;
+  - màn Thông báo mới thấy trạng thái đang tải.
+
+**Chưa kiểm, không tuyên bố PASS:**
+- Admin trên Simulator: không có phiên admin, và không gõ mật khẩu thay người dùng.
+- Bấm thích trên feed với dữ liệu thật: là mutation Production, và hiện bị ẩn vì API không có dữ liệu.
+- Màn Thông báo khi đã tải xong.
+- Dynamic Type cỡ lớn, Reduce Motion.
+- Build iOS lại: đợt này chỉ đổi JS, không đổi native.
+
+### 10b. Các màn còn lại theo canvas
+
+- **Đăng nhập, Đăng ký, OTP, Quên/Đặt lại mật khẩu, lời mời khách đăng nhập:**
+  - Nền trắng, tiêu đề lớn bên trái, ô nhập xám có nhãn bên trong, nút chính màu đen.
+  - OTP hiện 6 ô số; vẫn là một ô nhập thật, nên tự điền mã từ tin nhắn và dán vẫn được.
+  - Đăng ký có thêm link "Đã có tài khoản? Đăng nhập", dẫn về màn Đăng nhập sẵn có.
+  - Chưa làm tấm "Để sau" trượt lên trên feed như mockup, vì phải đổi luồng điều hướng.
+- **Viết bài, Sửa bài:**
+  - Thanh trên cùng có Hủy / tiêu đề / nút Đăng (hoặc Lưu) màu đen.
+  - Cột ảnh đại diện; tiêu đề và nội dung không viền; chuyên mục dạng chip.
+  - Ảnh bìa: khi chưa có ảnh là một nút nhỏ; khi có ảnh thì xem trước 16:9.
+  - Sửa bài: bài bị từ chối hiện ô đỏ ghi lý do.
+- **Bài của tôi:** trạng thái là chấm màu kèm chữ; nút "Chỉnh sửa" dạng viền. **Bài đã thích** đổi tiêu đề thành "Đã thích".
+- **Chuyên mục, Bài theo chuyên mục:** dòng có ô chữ cái đầu và số bài; sắp xếp dạng chip.
+- **Tìm kiếm:** nút "Hủy"; khi chưa gõ, hiện chip chuyên mục.
+- **Hồ sơ tác giả:** tên bên trái, ảnh đại diện bên phải.
+- **Cá nhân:** nền trắng; nút "Sửa hồ sơ" dạng viền; các nhóm mục phẳng; giữ mục "Blog" cho admin.
+- **Sửa hồ sơ:** thanh Hủy / Xong.
+- **Đổi mật khẩu:** các ô nhập trong một khối trắng.
+- **Thông báo:** "Đọc tất cả" là nút chữ; mỗi dòng là tiêu đề kèm nội dung.
+- **Bình luận:** dòng phẳng, ô nhập "Viết bình luận…".
+- **Admin:**
+  - Báo cáo: chấm trạng thái, thẻ trích bài bị báo cáo, nút "Xử lý báo cáo".
+  - Bình luận: có ảnh đại diện và dòng "Trong bài: …".
+  - Tổng quan: dải 3 số liệu, mục "Cần xử lý", biểu đồ tròn.
+  - Người dùng: nhãn vai trò, chấm trạng thái, nút Khóa/Mở khóa dạng viền. Nút này vẫn có ở tài khoản quản trị như app cũ.
+
+**Kiểm thử:**
+- `tsc`, ESLint, Prettier sạch; Jest **229/229 PASS**.
+- Test chỉ sửa theo chữ hiển thị đã đổi, không bỏ bước kiểm tra hành vi nào.
+- Simulator: đã xem màn Viết bài và Thông báo.
+
+**Chưa kiểm trên Simulator, không tuyên bố PASS:**
+- Lý do: người dùng đang soạn nháp trên máy, và không có phiên admin.
+- Các màn: Đăng nhập, Đăng ký, OTP, Quên/Đặt lại mật khẩu, Sửa bài, Bài của tôi, Đã thích, Chuyên mục, Bài theo chuyên mục, Tìm kiếm, Hồ sơ tác giả, Sửa hồ sơ, Đổi mật khẩu, toàn bộ màn Admin.
+
+### 10c. Chi tiết bài viết sát mockup
+
+- **Thanh trên cùng:** nút Quay lại; ở giữa "Bài viết" kèm số lượt xem; bên phải nút ⋯.
+  - Người đọc: ⋯ mở menu iOS có "Báo cáo bài viết". Màn báo cáo chỉ mở sau khi menu đã đóng.
+  - Admin: ⋯ mở menu quản trị; cuối menu có thêm "Báo cáo bài viết".
+- **Đầu bài:** ảnh đại diện 40, tên tác giả, dòng "thời gian · chuyên mục" màu xám. Chuyên mục vẫn bấm được để mở danh sách bài.
+- **Thích / Bình luận:** nằm ngay dưới nội dung, chỉ hiện số. Bỏ thanh cố định ở đáy.
+- **Ô bình luận ghim ở đáy:** dạng viên thuốc "Viết bình luận…".
+  - Bấm "Trả lời" thì ô đổi thành "Trả lời X…" và tự focus.
+  - Khách thấy "Đăng nhập để bình luận"; bài bị khóa bình luận thì thấy dòng thông báo khóa.
+  - Ô tự nâng lên trên bàn phím.
+  - Danh sách và ô nhập dùng chung một trạng thái (hook mới `useCommentThread`). `CommentSection` giữ nguyên cách dùng cũ.
+- **Trả lời bình luận:** chỉ thụt lề một bậc như Threads; trả lời sâu hơn bắt đầu bằng "@tên". Ảnh đại diện 32 cho bình luận gốc, 24 cho trả lời.
+
+**Kiểm thử:**
+- Jest **231/231 PASS**. Test mới cho ô ghim đáy: chỉ có một ô nhập; Trả lời đổi chữ gợi ý; gửi đúng `parentId`; khách thấy nút đăng nhập.
+- Simulator, chế độ khách, chỉ đọc: đã xem thanh trên, đầu bài, hàng Thích/Bình luận, danh sách bình luận và ô ghim đáy.
+- Chưa thử khi đã đăng nhập: gõ bình luận, bàn phím, menu ⋯.

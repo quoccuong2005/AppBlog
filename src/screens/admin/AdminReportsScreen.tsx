@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Pressable,
   StyleSheet,
   Text,
   View,
@@ -26,10 +27,9 @@ import {
   TextButton,
   type IconName,
 } from '../../components/ui';
-import { StatusBadge, type BadgeTone } from '../../design/Badge';
 import { FilterChips } from '../../design/FilterChips';
 import { FadeIn } from '../../design/Motion';
-import { ev, radius, space, text } from '../../design/tokens';
+import { ev, space, text } from '../../design/tokens';
 import { usePagedList } from '../../hooks/usePagedList';
 import { useSubmission } from '../../hooks/useSubmission';
 import { colors, spacing } from '../../theme';
@@ -43,13 +43,11 @@ const filters: Array<{ key: Filter; label: string }> = [
   { key: 'dismissed', label: 'Đã bỏ qua' },
   { key: 'all', label: 'Tất cả' },
 ];
-const statusMeta: Record<
-  ReportStatus,
-  { label: string; tone: BadgeTone; icon: IconName }
-> = {
-  pending: { label: 'Chờ xử lý', tone: 'warning', icon: 'clock' },
-  resolved: { label: 'Đã xử lý', tone: 'success', icon: 'check-circle' },
-  dismissed: { label: 'Đã bỏ qua', tone: 'neutral', icon: 'minus-circle' },
+// Status is a coloured dot plus its name, so colour is never the only cue.
+const statusMeta: Record<ReportStatus, { label: string; color: string }> = {
+  pending: { label: 'Chờ xử lý', color: colors.amber },
+  resolved: { label: 'Đã xử lý', color: colors.success },
+  dismissed: { label: 'Đã bỏ qua', color: ev.muted },
 };
 const labels: Record<ResolveAction, string> = {
   dismiss: 'Bỏ qua báo cáo',
@@ -199,60 +197,68 @@ export function AdminReportsScreen({
         renderItem={({ item }) => {
           const selected = selectedId === String(item.id);
           const meta = statusMeta[item.status];
+          const target = item.targetType === 'post' ? 'bài viết' : 'bình luận';
+          const time = timeAgo(item.createdAt);
           return (
-            <View style={[styles.card, selected && styles.cardOpen]}>
-              <View style={styles.topRow}>
-                {meta ? (
-                  <StatusBadge
-                    label={meta.label}
-                    tone={meta.tone}
-                    icon={meta.icon}
-                  />
-                ) : (
-                  <StatusBadge label={String(item.status)} />
-                )}
-                <Text style={styles.time}>{timeAgo(item.createdAt)}</Text>
-              </View>
-              <View style={styles.targetRow}>
-                <Icon
-                  name={
-                    item.targetType === 'post' ? 'file-text' : 'message-circle'
-                  }
-                  size={18}
-                  color={ev.accentDark}
+            <View style={styles.card}>
+              <View style={styles.statusRow}>
+                <View
+                  style={[
+                    styles.dot,
+                    { backgroundColor: meta?.color ?? ev.muted },
+                  ]}
                 />
-                <Text style={text.title}>
-                  {item.targetType === 'post' ? 'Bài viết' : 'Bình luận'} #
-                  {item.targetId}
+                <Text style={styles.status}>
+                  {meta?.label ?? String(item.status)}
                 </Text>
+                {time ? <Text style={styles.time}>{time}</Text> : null}
               </View>
-              <View style={styles.reason}>
-                <Text style={styles.reasonText}>Lý do: {item.reason}</Text>
-              </View>
-              {item.reporterName && (
-                <Text style={text.caption}>
-                  Người báo cáo: {item.reporterName}
+              <Text style={styles.byline}>
+                {item.reporterName ? (
+                  <>
+                    <Text style={styles.strong}>{item.reporterName}</Text>
+                    {` báo cáo ${target}`}
+                  </>
+                ) : (
+                  `Báo cáo ${target}`
+                )}
+              </Text>
+              <View style={styles.quote}>
+                <Text style={styles.quoteMeta} numberOfLines={1}>
+                  {item.targetAuthorName
+                    ? `${item.targetAuthorName} · ${target} #${item.targetId}`
+                    : `${
+                        item.targetType === 'post' ? 'Bài viết' : 'Bình luận'
+                      } #${item.targetId}`}
                 </Text>
+                {item.targetContent ? (
+                  <Text
+                    style={styles.quoteText}
+                    numberOfLines={selected ? undefined : 3}
+                  >
+                    {item.targetContent}
+                  </Text>
+                ) : null}
+              </View>
+              <Text style={styles.reason}>
+                <Text style={styles.reasonLabel}>Lý do: </Text>
+                {item.reason}
+              </Text>
+              {item.status === 'pending' ? (
+                <RowButton
+                  label={selected ? 'Thu gọn' : 'Xử lý báo cáo'}
+                  filled={!selected}
+                  onPress={() => select(item)}
+                />
+              ) : (
+                <TextButton
+                  label={selected ? 'Thu gọn' : 'Xem chi tiết báo cáo'}
+                  icon={selected ? 'chevron-up' : 'chevron-down'}
+                  onPress={() => select(item)}
+                />
               )}
-              <TextButton
-                label={selected ? 'Thu gọn' : 'Xem chi tiết báo cáo'}
-                icon={selected ? 'chevron-up' : 'chevron-down'}
-                onPress={() => select(item)}
-              />
               {selected && (
                 <FadeIn style={styles.detail}>
-                  {item.targetContent && (
-                    <View style={styles.quote}>
-                      <Text style={text.body}>
-                        Nội dung: {item.targetContent}
-                      </Text>
-                    </View>
-                  )}
-                  {item.targetAuthorName && (
-                    <Text style={text.caption}>
-                      Tác giả: {item.targetAuthorName}
-                    </Text>
-                  )}
                   {item.reporterId !== null && (
                     <Text style={text.caption}>
                       ID người báo cáo: {item.reporterId}
@@ -275,17 +281,11 @@ export function AdminReportsScreen({
                       />
                       <View style={styles.actions}>
                         {actionsForReport(item.targetType).map(action => (
-                          <TextButton
+                          <RowButton
                             key={action}
                             label={labels[action]}
                             icon={actionIcons[action]}
-                            tone={
-                              action === 'dismiss'
-                                ? 'muted'
-                                : action.startsWith('delete')
-                                ? 'danger'
-                                : 'accent'
-                            }
+                            danger={action.startsWith('delete')}
                             disabled={mutation.busy}
                             onPress={() => resolve(item, action)}
                           />
@@ -304,49 +304,91 @@ export function AdminReportsScreen({
     </ScreenBody>
   );
 }
+/** Outlined row action; `filled` for the one main action of a row. */
+function RowButton({
+  label,
+  icon,
+  filled = false,
+  danger = false,
+  disabled = false,
+  onPress,
+}: {
+  label: string;
+  icon?: IconName;
+  filled?: boolean;
+  danger?: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  const color = filled ? colors.surface : danger ? colors.danger : colors.ink;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.button,
+        filled && styles.buttonFilled,
+        (pressed || disabled) && styles.dim,
+      ]}
+    >
+      {icon && <Icon name={icon} size={16} color={color} />}
+      <Text style={[styles.buttonText, { color }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   rows: { gap: 0 },
   header: { gap: space.sm, paddingBottom: space.xs },
   errorBox: { gap: space.xxs },
   footer: { paddingVertical: space.md },
   card: {
-    gap: space.xs,
-    paddingVertical: space.md,
+    gap: 6,
+    paddingVertical: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: '#D1D1D6',
   },
-  cardOpen: {},
-  topRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: space.sm,
-  },
-  time: { ...StyleSheet.flatten(text.caption), color: ev.soft },
-  targetRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  reason: {
-    padding: space.sm,
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  status: { fontSize: 13, lineHeight: 18, fontWeight: '600', color: ev.ink },
+  time: { fontSize: 13, lineHeight: 18, color: ev.muted, marginLeft: 2 },
+  byline: { fontSize: 15, lineHeight: 20, color: ev.ink },
+  strong: { fontWeight: '600' },
+  quote: {
+    gap: 2,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
     borderRadius: 10,
-    backgroundColor: ev.neutralBg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#D1D1D6',
   },
-  reasonText: {
-    ...StyleSheet.flatten(text.body),
-    fontSize: 15,
-    lineHeight: 22,
-    color: ev.muted,
-  },
+  quoteMeta: { fontSize: 13, lineHeight: 18, color: ev.muted },
+  quoteText: { fontSize: 16, lineHeight: 21, fontWeight: '600', color: ev.ink },
+  reason: { fontSize: 15, lineHeight: 20, color: ev.ink },
+  reasonLabel: { color: ev.muted },
   detail: {
     gap: space.sm,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: ev.line,
     paddingTop: space.sm,
   },
-  quote: {
-    padding: space.sm,
-    borderRadius: radius.md,
-    backgroundColor: ev.subtleSurface,
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
+  button: {
+    minHeight: 40,
+    paddingHorizontal: 14,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: ev.hairline,
+    borderColor: '#D1D1D6',
+    backgroundColor: colors.surface,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
   },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md },
+  buttonFilled: { backgroundColor: colors.ink, borderColor: colors.ink },
+  buttonText: { fontSize: 15, fontWeight: '700' },
+  dim: { opacity: 0.55 },
 });

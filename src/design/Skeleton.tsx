@@ -90,15 +90,16 @@ export function SkeletonBlock({
   );
 }
 
-/** Placeholder shaped like a TV3 post card (cover, badge, title, meta). */
+/** Placeholder shaped like a post row (avatar, byline, title, excerpt, actions). */
 export function PostCardSkeleton() {
   return (
     <View style={styles.card}>
-      <SkeletonBlock width={72} height={72} round={radius.md} />
+      <SkeletonBlock width={36} height={36} round={radius.pill} />
       <View style={styles.lines}>
-        <SkeletonBlock width={76} height={20} round={radius.pill} />
-        <SkeletonBlock width="86%" height={16} />
-        <SkeletonBlock width="54%" height={12} />
+        <SkeletonBlock width="48%" height={13} />
+        <SkeletonBlock width="86%" height={17} />
+        <SkeletonBlock width="96%" height={12} />
+        <SkeletonBlock width="30%" height={14} />
       </View>
     </View>
   );
@@ -170,12 +171,10 @@ const styles = StyleSheet.create({
   article: { gap: space.lg, paddingTop: space.xs },
   card: {
     flexDirection: 'row',
-    gap: space.sm,
-    padding: space.md,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: ev.hairline,
-    backgroundColor: ev.surface,
+    gap: 12,
+    paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: ev.hairline,
   },
   comment: { flexDirection: 'row', gap: space.sm, paddingVertical: space.xs },
   lines: { flex: 1, gap: space.xs, justifyContent: 'center' },

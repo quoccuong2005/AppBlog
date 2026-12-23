@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -29,6 +29,7 @@ export function CommentComposer({
   disabled,
   viewerName,
   viewerAvatar,
+  docked = false,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -39,21 +40,36 @@ export function CommentComposer({
   disabled: boolean;
   viewerName: string;
   viewerAvatar?: string | null;
+  /**
+   * Pinned under the screen: stays mounted, so it takes focus whenever a
+   * reply or edit starts; the screen handles the keyboard.
+   */
+  docked?: boolean;
 }) {
   const [focused, setFocused] = useState(false);
+  const input = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const targetKey = target
+    ? target.kind === 'edit'
+      ? 'edit'
+      : `reply:${target.name}`
+    : null;
+  useEffect(() => {
+    if (docked && targetKey) {
+      input.current?.focus();
+    }
+  }, [docked, targetKey]);
   const nearLimit = value.length > COMMENT_MAX_LENGTH * 0.9;
   const hasText = value.trim().length > 0;
   const canSend =
     hasText && !busy && !disabled && value.length <= COMMENT_MAX_LENGTH;
   const placeholder =
-    target?.kind === 'reply'
-      ? `Trả lời ${target.name}...`
-      : 'Viết bình luận...';
+    target?.kind === 'reply' ? `Trả lời ${target.name}…` : 'Viết bình luận…';
 
+  const Wrapper = docked ? View : KeyboardAvoidingView;
   return (
-    <KeyboardAvoidingView
+    <Wrapper
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={[styles.wrap, target && styles.wrapInline]}
+      style={[styles.wrap, target && !docked && styles.wrapInline]}
     >
       {target && (
         <View style={styles.target}>
@@ -80,12 +96,23 @@ export function CommentComposer({
         </View>
       )}
       <View style={styles.row}>
-        <Avatar name={viewerName} uri={viewerAvatar} size={target ? 26 : 32} />
-        <View style={[styles.pill, focused && styles.pillFocused]}>
+        <Avatar
+          name={viewerName}
+          uri={viewerAvatar}
+          size={target && !docked ? 26 : 32}
+        />
+        <View
+          style={[
+            styles.pill,
+            docked && styles.pillDocked,
+            focused && !docked && styles.pillFocused,
+          ]}
+        >
           <TextInput
+            ref={input}
             accessibilityLabel="Nội dung bình luận"
             multiline
-            autoFocus={target !== null}
+            autoFocus={!docked && target !== null}
             placeholder={placeholder}
             placeholderTextColor={ev.soft}
             value={value}
@@ -94,7 +121,7 @@ export function CommentComposer({
             onBlur={() => setFocused(false)}
             maxLength={COMMENT_MAX_LENGTH}
             editable={!busy && !disabled}
-            style={styles.input}
+            style={[styles.input, docked && styles.inputDocked]}
           />
           {(hasText || busy) && (
             <Pressable
@@ -127,7 +154,7 @@ export function CommentComposer({
           {value.length}/{COMMENT_MAX_LENGTH}
         </Text>
       )}
-    </KeyboardAvoidingView>
+    </Wrapper>
   );
 }
 
@@ -163,6 +190,18 @@ const styles = StyleSheet.create({
     backgroundColor: ev.neutralBg,
   },
   pillFocused: { borderColor: ev.accent, backgroundColor: ev.surface },
+  // Threads-style pill: grey, fully rounded, no outline.
+  pillDocked: {
+    borderRadius: 20,
+    borderColor: ev.highlight,
+    backgroundColor: ev.highlight,
+  },
+  inputDocked: {
+    fontSize: 15,
+    lineHeight: 20,
+    paddingTop: 6,
+    paddingBottom: 6,
+  },
   input: {
     flex: 1,
     maxHeight: 160,

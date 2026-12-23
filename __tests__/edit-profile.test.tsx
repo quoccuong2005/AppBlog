@@ -2,7 +2,7 @@ import React from 'react';
 import { launchImageLibrary } from 'react-native-image-picker';
 import ReactTestRenderer from 'react-test-renderer';
 import { apiClient, endSession, startSession } from '../src/api/client';
-import { Avatar, Button, Field } from '../src/components/ui';
+import { Avatar, Field } from '../src/components/ui';
 import { EditProfileScreen } from '../src/screens/profile/ProfileScreens';
 
 const currentAvatar = 'https://example.com/avatar.jpg';
@@ -33,11 +33,13 @@ test.each([true, false])(
       }
       return { config, status: 200, statusText: 'OK', headers: {}, data: {} };
     };
-    jest.mocked(launchImageLibrary).mockResolvedValueOnce(
-      selected
-        ? { assets: [{ type: 'image/png', base64: 'aW1hZ2U=' }] }
-        : { didCancel: true },
-    );
+    jest
+      .mocked(launchImageLibrary)
+      .mockResolvedValueOnce(
+        selected
+          ? { assets: [{ type: 'image/png', base64: 'aW1hZ2U=' }] }
+          : { didCancel: true },
+      );
 
     try {
       await startSession({
@@ -68,9 +70,12 @@ test.each([true, false])(
       expect(root.findByType(Avatar).props.uri).toBe(
         selected ? avatar : currentAvatar,
       );
-      await ReactTestRenderer.act(async () =>
-        root.findByType(Button).props.onPress(),
-      );
+      const done = root.findAll(
+        node =>
+          node.props.accessibilityLabel === 'Lưu hồ sơ' &&
+          typeof node.props.onPress === 'function',
+      )[0];
+      await ReactTestRenderer.act(async () => done.props.onPress());
       expect(updateProfile).toHaveBeenCalledWith({
         name: 'Cuong Nguyen',
         bio: '',

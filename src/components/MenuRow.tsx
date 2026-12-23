@@ -1,8 +1,10 @@
-// Grouped navigation rows (iOS inset-grouped list): a `MenuGroup` holds
-// `MenuRow`s separated by inset hairlines. Use on a grouped (#F2F2F7) screen.
-import React, { Children, Fragment, type ReactNode } from 'react';
+// Flat settings sections (Threads style): a `MenuGroup` opens with an 8-pt
+// grey band and a small grey heading, then full-width `MenuRow`s divided by
+// hairlines. Use inside the gutter-padded `Content` of a white screen.
+import React, { type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { ev, space, text } from '../design/tokens';
+import { ev } from '../design/tokens';
+import { spacing } from '../theme';
 import { Icon, type IconName } from './ui';
 
 export function MenuGroup({
@@ -12,35 +14,27 @@ export function MenuGroup({
   title?: string;
   children: ReactNode;
 }) {
-  const rows = Children.toArray(children).filter(Boolean);
   return (
-    <View style={styles.groupWrap}>
-      {title && (
+    <View style={styles.group}>
+      {title ? (
         <Text accessibilityRole="header" style={styles.groupTitle}>
           {title}
         </Text>
-      )}
-      <View style={styles.group}>
-        {rows.map((row, index) => (
-          <Fragment key={index}>
-            {index > 0 && <View style={styles.separator} />}
-            {row}
-          </Fragment>
-        ))}
-      </View>
+      ) : null}
+      {children}
     </View>
   );
 }
 
 export function MenuRow({
-  icon,
   title,
   detail,
   onPress,
   prominent = false,
   tone = 'default',
 }: {
-  icon: IconName;
+  /** Kept for callers; the flat rows show no leading icon. */
+  icon?: IconName;
   title: string;
   detail?: string;
   onPress: () => void;
@@ -56,7 +50,6 @@ export function MenuRow({
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
-      <Icon name={icon} size={21} color={danger ? ev.danger : ev.accent} />
       <View style={styles.label}>
         <Text
           style={[
@@ -67,42 +60,43 @@ export function MenuRow({
         >
           {title}
         </Text>
-        {detail && <Text style={styles.detail}>{detail}</Text>}
+        {detail ? <Text style={styles.detail}>{detail}</Text> : null}
       </View>
-      {!danger && <Icon name="chevron-right" size={18} color="#C4C4C7" />}
+      {!danger && <Icon name="chevron-right" size={18} color="#C7C7CC" />}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  groupWrap: { gap: 6 },
-  groupTitle: {
-    ...StyleSheet.flatten(text.caption),
-    paddingHorizontal: space.md,
-  },
   group: {
-    borderRadius: 12,
-    backgroundColor: ev.surface,
-    overflow: 'hidden',
+    marginHorizontal: -spacing.gutter,
+    borderTopWidth: 8,
+    borderTopColor: ev.highlight,
   },
-  separator: {
-    height: StyleSheet.hairlineWidth,
-    marginLeft: 50,
-    backgroundColor: '#D1D1D6',
+  groupTitle: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
+    color: ev.muted,
+    paddingHorizontal: spacing.gutter,
+    paddingTop: 14,
+    paddingBottom: 6,
   },
   row: {
-    minHeight: 48,
+    minHeight: 54,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 13,
-    paddingHorizontal: space.md,
-    paddingVertical: 10,
+    gap: 14,
+    paddingHorizontal: spacing.gutter,
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#E5E5EA',
     backgroundColor: ev.surface,
   },
-  pressed: { backgroundColor: '#E5E5EA' },
+  pressed: { backgroundColor: ev.highlight },
   label: { flex: 1, gap: 1 },
-  title: { ...StyleSheet.flatten(text.body), lineHeight: 22 },
+  title: { fontSize: 17, lineHeight: 22, color: ev.ink },
   prominentText: { fontWeight: '600' },
   dangerText: { color: ev.danger },
-  detail: { ...StyleSheet.flatten(text.caption) },
+  detail: { fontSize: 13, lineHeight: 18, color: ev.muted },
 });

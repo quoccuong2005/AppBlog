@@ -13,20 +13,7 @@
                     <view key="view" contentMode="scaleToFill" id="Ze5-6b-2t3">
                         <rect key="frame" x="0.0" y="0.0" width="375" height="667"/>
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
-                        <subviews>
-                            <imageView opaque="NO" userInteractionEnabled="NO" contentMode="scaleAspectFit" image="LaunchMark" translatesAutoresizingMaskIntoConstraints="NO" id="DVL-ic-on1">
-                                <rect key="frame" x="151.5" y="297.5" width="72" height="72"/>
-                                <constraints>
-                                    <constraint firstAttribute="width" constant="72" id="DVL-wd-th1"/>
-                                    <constraint firstAttribute="height" constant="72" id="DVL-hg-ht1"/>
-                                </constraints>
-                            </imageView>
-                        </subviews>
-                        <color key="backgroundColor" red="0.976471" green="0.968627" blue="0.992157" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
-                        <constraints>
-                            <constraint firstItem="DVL-ic-on1" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="DVL-cx-001"/>
-                            <constraint firstItem="DVL-ic-on1" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" id="DVL-cy-001"/>
-                        </constraints>
+                        <color key="backgroundColor" red="1" green="1" blue="1" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
                         <viewLayoutGuide key="safeArea" id="Bcu-3y-fUS"/>
                     </view>
                 </viewController>
@@ -35,7 +22,4 @@
             <point key="canvasLocation" x="52.173913043478265" y="375"/>
         </scene>
     </scenes>
-    <resources>
-        <image name="LaunchMark" width="96" height="96"/>
-    </resources>
 </document>

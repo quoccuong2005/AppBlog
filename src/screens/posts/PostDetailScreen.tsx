@@ -2,7 +2,10 @@
 // báo cáo bài viết, menu 3 chấm cho Admin (ghim / khoá bình luận / ẩn / xoá).
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ActionSheetIOS,
   Alert,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -23,7 +26,12 @@ import {
 } from '../../components/feed/ActionSheet';
 import { isImageUrl, PostImage } from '../../components/feed/PostImage';
 import { ReasonSheet } from '../../components/feed/ReasonSheet';
-import { CommentSection } from '../../components/comments/CommentSection';
+import {
+  CommentDock,
+  CommentThreadView,
+  useCommentThread,
+  type CommentThread,
+} from '../../components/comments/CommentSection';
 import { PostContent } from '../../components/PostContent';
 import {
   Avatar,
@@ -42,11 +50,44 @@ import { ev, HEADING_FONT_SCALE, space, text } from '../../design/tokens';
 import { invalidateFeed } from '../../hooks/useFeedSync';
 import type { FeedRootProps } from '../../navigation/feedTypes';
 import { colors, spacing } from '../../theme';
-import {
-  compactNumber,
-  formatDate,
-  STATUS_LABEL,
-} from '../../utils/postFormat';
+import { compactNumber, STATUS_LABEL, timeAgo } from '../../utils/postFormat';
+
+/**
+ * Owns the comment thread so the list (inside the article scroll) and the
+ * composer pinned under it share one draft; lifts the composer above the
+ * keyboard.
+ */
+function PostThread({
+  postId,
+  commentLocked,
+  refreshKey,
+  onCountChange,
+  onSignIn,
+  children,
+}: {
+  postId: number;
+  commentLocked: boolean;
+  refreshKey: number;
+  onCountChange: (count: number) => void;
+  onSignIn: () => void;
+  children: (thread: CommentThread) => React.ReactNode;
+}) {
+  const thread = useCommentThread({
+    postId,
+    commentLocked,
+    refreshKey,
+    onCountChange,
+  });
+  return (
+    <KeyboardAvoidingView
+      style={shared.grow}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      {children(thread)}
+      <CommentDock thread={thread} onSignIn={onSignIn} />
+    </KeyboardAvoidingView>
+  );
+}
 
 const REPORT_PRESETS = [
   'Spam / quảng cáo',
@@ -273,8 +314,49 @@ export function PostDetailScreen({
           destructive: true,
           onPress: confirmDelete,
         },
+        {
+          key: 'report',
+          icon: 'flag',
+          label: 'Báo cáo bài viết',
+          // Opens after this sheet's fade-out: iOS cannot present a second
+          // modal while the first one is still dismissing.
+          onPress: () => setTimeout(() => setReportOpen(true), 350),
+        },
       ]
     : [];
+
+  // Readers report from the ⋯ menu (native sheet, so the report sheet opens
+  // only after it is gone); admins get their moderation sheet there.
+  const openMenu = () => {
+    if (!post) {
+      return;
+    }
+    if (isAdmin) {
+      setMenuOpen(true);
+      return;
+    }
+    const report = () => {
+      if (requireSignIn('Đăng nhập để báo cáo bài viết.')) {
+        setReportOpen(true);
+      }
+    };
+    if (Platform.OS !== 'ios') {
+      report();
+      return;
+    }
+    ActionSheetIOS.showActionSheetWithOptions(
+      {
+        options: ['Báo cáo bài viết', 'Hủy'],
+        destructiveButtonIndex: 0,
+        cancelButtonIndex: 1,
+      },
+      index => {
+        if (index === 0) {
+          report();
+        }
+      },
+    );
+  };
 
   const topBar = (
     <View style={[shared.contentWidth, styles.topBar]}>
@@ -283,13 +365,24 @@ export function PostDetailScreen({
         name="chevron-left"
         onPress={navigation.goBack}
       />
-      <View style={shared.grow} />
-      {isAdmin && post && (
+      <View style={styles.barTitle} accessibilityRole="header">
+        <Text style={styles.barTitleText} maxFontSizeMultiplier={1.4}>
+          Bài viết
+        </Text>
+        {post && (
+          <Text style={styles.barSubtitle} maxFontSizeMultiplier={1.4}>
+            {`${compactNumber(post.view_count)} lượt xem`}
+          </Text>
+        )}
+      </View>
+      {post ? (
         <IconButton
-          label="Menu quản trị"
+          label={isAdmin ? 'Menu quản trị' : 'Tùy chọn bài viết'}
           name="more-horizontal"
-          onPress={() => setMenuOpen(true)}
+          onPress={openMenu}
         />
+      ) : (
+        <View style={styles.barSpacer} />
       )}
     </View>
   );
@@ -331,220 +424,230 @@ export function PostDetailScreen({
   const showStatus = isAdmin && post.status && post.status !== 'approved';
 
   return (
-    <Screen bottom>
+    <Screen>
       {topBar}
-      <ScrollView
-        ref={scrollRef}
-        style={shared.grow}
-        contentContainerStyle={[shared.contentWidth, styles.scroll]}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => {
-              load(true);
-              setCommentsRefreshKey(key => key + 1);
-            }}
-            colors={[colors.accent]}
-            tintColor={colors.accent}
-          />
+      <PostThread
+        key={post.id}
+        postId={post.id}
+        commentLocked={post.comment_locked}
+        refreshKey={commentsRefreshKey}
+        onSignIn={() => requireSignIn('Đăng nhập để bình luận.')}
+        onCountChange={count =>
+          setPost(current =>
+            current && current.comment_count !== count
+              ? { ...current, comment_count: count }
+              : current,
+          )
         }
       >
-        <FadeIn style={styles.head}>
-          {post.category_name && (
-            <Pressable
-              accessibilityRole="link"
-              accessibilityLabel={`Chuyên mục ${post.category_name}`}
-              disabled={!post.category_slug}
-              hitSlop={10}
-              onPress={() =>
-                navigation.push('CategoryPosts', {
-                  category: {
-                    id: post.category_id,
-                    name: post.category_name ?? '',
-                    slug: post.category_slug,
-                  },
-                })
-              }
-              style={({ pressed }) => [
-                styles.kicker,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Text style={styles.category}>{post.category_name}</Text>
-            </Pressable>
-          )}
-
-          <Text
-            accessibilityRole="header"
-            maxFontSizeMultiplier={HEADING_FONT_SCALE}
-            style={styles.title}
-          >
-            {post.title}
-          </Text>
-
-          {(post.is_pinned || post.comment_locked || showStatus) && (
-            <View style={styles.badges}>
-              {post.is_pinned && (
-                <StatusBadge label="Đã ghim" tone="warning" icon="bookmark" />
-              )}
-              {post.comment_locked && (
-                <StatusBadge label="Khoá bình luận" icon="lock" />
-              )}
-              {showStatus && post.status && (
-                <StatusBadge
-                  label={STATUS_LABEL[post.status]}
-                  tone={ADMIN_STATUS_META[post.status].tone}
-                  icon={ADMIN_STATUS_META[post.status].icon}
-                />
-              )}
-            </View>
-          )}
-
-          <Pressable
-            accessibilityRole={authorId === null ? undefined : 'link'}
-            accessibilityLabel={
-              authorId === null ? undefined : `Xem hồ sơ ${author}`
+        {thread => (
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            ref={scrollRef}
+            style={shared.grow}
+            contentContainerStyle={[shared.contentWidth, styles.scroll]}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={() => {
+                  load(true);
+                  setCommentsRefreshKey(key => key + 1);
+                }}
+                colors={[colors.accent]}
+                tintColor={colors.accent}
+              />
             }
-            disabled={authorId === null}
-            onPress={() => {
-              if (authorId !== null) {
-                navigation.push('AuthorProfile', { userId: authorId });
-              }
-            }}
-            style={({ pressed }) => [styles.byline, pressed && styles.pressed]}
           >
-            <Avatar name={author} uri={post.author_avatar} size={36} />
-            <View style={shared.grow}>
-              <Text style={text.label} numberOfLines={1}>
-                {author}
-              </Text>
-              <View style={styles.meta}>
-                <Text style={text.caption}>{formatDate(post.created_at)}</Text>
-                <View style={styles.metaItem}>
-                  <Icon name="eye" size={13} color={ev.soft} />
-                  <Text style={text.caption}>
-                    {compactNumber(post.view_count)} lượt xem
-                  </Text>
+            <FadeIn style={styles.head}>
+              <View style={styles.byline}>
+                <Pressable
+                  accessibilityRole={authorId === null ? undefined : 'link'}
+                  accessibilityLabel={
+                    authorId === null ? undefined : `Xem hồ sơ ${author}`
+                  }
+                  disabled={authorId === null}
+                  onPress={() => {
+                    if (authorId !== null) {
+                      navigation.push('AuthorProfile', { userId: authorId });
+                    }
+                  }}
+                  hitSlop={6}
+                  style={({ pressed }) => pressed && styles.pressed}
+                >
+                  <Avatar name={author} uri={post.author_avatar} size={40} />
+                </Pressable>
+                <View style={shared.grow}>
+                  <Pressable
+                    accessibilityElementsHidden
+                    importantForAccessibility="no-hide-descendants"
+                    disabled={authorId === null}
+                    onPress={() => {
+                      if (authorId !== null) {
+                        navigation.push('AuthorProfile', { userId: authorId });
+                      }
+                    }}
+                    style={({ pressed }) => pressed && styles.pressed}
+                  >
+                    <Text style={styles.author} numberOfLines={1}>
+                      {author}
+                    </Text>
+                  </Pressable>
+                  <View style={styles.meta}>
+                    <Text style={text.caption}>{timeAgo(post.created_at)}</Text>
+                    {post.category_name && (
+                      <Pressable
+                        accessibilityRole="link"
+                        accessibilityLabel={`Chuyên mục ${post.category_name}`}
+                        disabled={!post.category_slug}
+                        hitSlop={10}
+                        onPress={() =>
+                          navigation.push('CategoryPosts', {
+                            category: {
+                              id: post.category_id,
+                              name: post.category_name ?? '',
+                              slug: post.category_slug,
+                            },
+                          })
+                        }
+                        style={({ pressed }) => pressed && styles.pressed}
+                      >
+                        <Text style={text.caption} numberOfLines={1}>
+                          {`· ${post.category_name}`}
+                        </Text>
+                      </Pressable>
+                    )}
+                  </View>
                 </View>
               </View>
-            </View>
-            {authorId !== null && (
-              <Icon name="chevron-right" size={18} color={ev.soft} />
+
+              <Text
+                accessibilityRole="header"
+                maxFontSizeMultiplier={HEADING_FONT_SCALE}
+                style={styles.title}
+              >
+                {post.title}
+              </Text>
+
+              {(post.is_pinned || post.comment_locked || showStatus) && (
+                <View style={styles.badges}>
+                  {post.is_pinned && (
+                    <StatusBadge
+                      label="Đã ghim"
+                      tone="warning"
+                      icon="bookmark"
+                    />
+                  )}
+                  {post.comment_locked && (
+                    <StatusBadge label="Khoá bình luận" icon="lock" />
+                  )}
+                  {showStatus && post.status && (
+                    <StatusBadge
+                      label={STATUS_LABEL[post.status]}
+                      tone={ADMIN_STATUS_META[post.status].tone}
+                      icon={ADMIN_STATUS_META[post.status].icon}
+                    />
+                  )}
+                </View>
+              )}
+            </FadeIn>
+
+            {isImageUrl(post.thumbnail) && (
+              <PostImage uri={post.thumbnail} style={styles.cover} />
             )}
-          </Pressable>
-        </FadeIn>
 
-        {isImageUrl(post.thumbnail) && (
-          <PostImage uri={post.thumbnail} style={styles.cover} />
-        )}
+            <PostContent
+              content={post.content ?? post.excerpt ?? ''}
+              width={contentWidth}
+              bleed={spacing.gutter}
+            />
 
-        <PostContent
-          content={post.content ?? post.excerpt ?? ''}
-          width={contentWidth}
-          bleed={spacing.gutter}
-        />
-
-        {post.author_bio && (
-          <View style={styles.bio}>
-            <Avatar name={author} uri={post.author_avatar} size={44} />
-            <View style={[shared.grow, styles.bioText]}>
-              <Text style={text.caption}>Về tác giả</Text>
-              <Text style={text.title}>{author}</Text>
-              <Text style={styles.bioBody}>{post.author_bio}</Text>
+            <View style={styles.actions}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={post.is_liked ? 'Bỏ thích' : 'Thích'}
+                accessibilityHint={`${post.likes_count} lượt thích`}
+                accessibilityState={{ selected: post.is_liked }}
+                onPress={onLike}
+                hitSlop={4}
+                style={({ pressed }) => [
+                  styles.tool,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Burst active={!!post.is_liked}>
+                  <Pop active={!!post.is_liked}>
+                    <Icon
+                      name="heart"
+                      size={22}
+                      color={post.is_liked ? ev.danger : ev.ink}
+                    />
+                  </Pop>
+                </Burst>
+                <Text
+                  maxFontSizeMultiplier={HEADING_FONT_SCALE}
+                  style={[styles.toolText, post.is_liked && styles.likedText]}
+                >
+                  {compactNumber(post.likes_count)}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Xem bình luận"
+                accessibilityHint={
+                  post.comment_count === null
+                    ? undefined
+                    : `${post.comment_count} bình luận`
+                }
+                onPress={() =>
+                  scrollRef.current?.scrollTo({
+                    y: Math.max(0, commentsY.current - space.sm),
+                    animated: true,
+                  })
+                }
+                hitSlop={4}
+                style={({ pressed }) => [
+                  styles.tool,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Icon name="message-circle" size={22} color={ev.ink} />
+                {post.comment_count !== null && (
+                  <Text
+                    maxFontSizeMultiplier={HEADING_FONT_SCALE}
+                    style={styles.toolText}
+                  >
+                    {compactNumber(post.comment_count)}
+                  </Text>
+                )}
+              </Pressable>
             </View>
-          </View>
-        )}
 
-        <View
-          onLayout={event => {
-            commentsY.current = event.nativeEvent.layout.y;
-          }}
-        >
-          <CommentSection
-            key={post.id}
-            postId={post.id}
-            postAuthorId={post.author_id}
-            commentLocked={post.comment_locked}
-            refreshKey={commentsRefreshKey}
-            onSignIn={() => requireSignIn('Đăng nhập để bình luận.')}
-            onCountChange={count =>
-              setPost(current =>
-                current && current.comment_count !== count
-                  ? { ...current, comment_count: count }
-                  : current,
-              )
-            }
-          />
-        </View>
-      </ScrollView>
+            {post.author_bio && (
+              <View style={styles.bio}>
+                <Avatar name={author} uri={post.author_avatar} size={44} />
+                <View style={[shared.grow, styles.bioText]}>
+                  <Text style={text.caption}>Về tác giả</Text>
+                  <Text style={text.title}>{author}</Text>
+                  <Text style={styles.bioBody}>{post.author_bio}</Text>
+                </View>
+              </View>
+            )}
 
-      <View style={styles.toolbar}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={post.is_liked ? 'Bỏ thích' : 'Thích'}
-          accessibilityHint={`${post.likes_count} lượt thích`}
-          accessibilityState={{ selected: post.is_liked }}
-          onPress={onLike}
-          hitSlop={4}
-          style={({ pressed }) => [styles.tool, pressed && styles.pressed]}
-        >
-          <Burst active={!!post.is_liked}>
-            <Pop active={!!post.is_liked}>
-              <Icon
-                name="heart"
-                size={22}
-                color={post.is_liked ? ev.danger : ev.accent}
-              />
-            </Pop>
-          </Burst>
-          <Text
-            maxFontSizeMultiplier={HEADING_FONT_SCALE}
-            style={[styles.toolText, post.is_liked && styles.likedText]}
-          >
-            {`${compactNumber(post.likes_count)} Thích`}
-          </Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Xem bình luận"
-          accessibilityHint={
-            post.comment_count === null
-              ? undefined
-              : `${post.comment_count} bình luận`
-          }
-          onPress={() =>
-            scrollRef.current?.scrollTo({
-              y: Math.max(0, commentsY.current - space.sm),
-              animated: true,
-            })
-          }
-          hitSlop={4}
-          style={({ pressed }) => [styles.tool, pressed && styles.pressed]}
-        >
-          <Icon name="message-circle" size={22} color={ev.accent} />
-          {post.comment_count !== null && (
-            <Text
-              maxFontSizeMultiplier={HEADING_FONT_SCALE}
-              style={styles.toolText}
+            <View
+              onLayout={event => {
+                commentsY.current = event.nativeEvent.layout.y;
+              }}
             >
-              {compactNumber(post.comment_count)}
-            </Text>
-          )}
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Báo cáo bài viết"
-          onPress={() => {
-            if (requireSignIn('Đăng nhập để báo cáo bài viết.')) {
-              setReportOpen(true);
-            }
-          }}
-          hitSlop={4}
-          style={({ pressed }) => [styles.tool, pressed && styles.pressed]}
-        >
-          <Icon name="flag" size={22} color={ev.accent} />
-        </Pressable>
-      </View>
+              <CommentThreadView
+                thread={thread}
+                postAuthorId={post.author_id}
+                onSignIn={() => requireSignIn('Đăng nhập để bình luận.')}
+                docked
+              />
+            </View>
+          </ScrollView>
+        )}
+      </PostThread>
 
       <ReasonSheet
         visible={reportOpen}
@@ -581,19 +684,13 @@ const styles = StyleSheet.create({
     gap: space.lg,
   },
   head: { gap: space.sm },
-  kicker: { alignSelf: 'flex-start' },
-  category: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '600',
-    color: ev.accent,
-  },
+  author: { fontSize: 15, lineHeight: 20, fontWeight: '600', color: ev.ink },
   pressed: { opacity: 0.55 },
   title: {
-    fontSize: 28,
-    lineHeight: 34,
-    letterSpacing: 0.36,
-    fontWeight: '700',
+    fontSize: 26,
+    lineHeight: 32,
+    letterSpacing: -0.3,
+    fontWeight: '800',
     color: ev.ink,
   },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
@@ -602,15 +699,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     minHeight: 44,
-    marginTop: space.xxs,
   },
   meta: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    columnGap: space.sm,
+    columnGap: 4,
   },
-  metaItem: { flexDirection: 'row', alignItems: 'center', gap: space.xxs },
   // Cover runs edge to edge, like a photo in a native article view.
   cover: {
     width: undefined,
@@ -626,20 +721,26 @@ const styles = StyleSheet.create({
   },
   bioText: { gap: 2 },
   bioBody: { ...StyleSheet.flatten(text.body), color: ev.muted, marginTop: 4 },
-  toolbar: {
+  actions: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-around',
-    paddingHorizontal: spacing.gutter,
-    paddingTop: 2,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#D1D1D6',
-    backgroundColor: colors.surface,
+    gap: 10,
+    marginLeft: -8,
+    marginTop: -space.xs,
   },
+  barTitle: { flex: 1, alignItems: 'center' },
+  barTitleText: {
+    fontSize: 16,
+    lineHeight: 20,
+    fontWeight: '700',
+    color: ev.ink,
+  },
+  barSubtitle: { fontSize: 12, lineHeight: 16, color: ev.muted },
+  barSpacer: { width: 44 },
   tool: {
-    minHeight: 48,
-    minWidth: 64,
-    paddingHorizontal: space.sm,
+    minHeight: 44,
+    minWidth: 44,
+    paddingHorizontal: 8,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -648,7 +749,7 @@ const styles = StyleSheet.create({
   toolText: {
     fontSize: 15,
     fontWeight: '600',
-    color: ev.accent,
+    color: ev.ink,
     fontVariant: ['tabular-nums'],
   },
   likedText: { color: ev.danger },

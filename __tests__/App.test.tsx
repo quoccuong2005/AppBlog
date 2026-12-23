@@ -6,8 +6,11 @@ import React from 'react';
 import { Text } from 'react-native';
 import * as Keychain from 'react-native-keychain';
 import ReactTestRenderer from 'react-test-renderer';
-import Video from 'react-native-video';
 import App from '../App';
+import {
+  INTRO_DURATION_MS,
+  StartupIntro,
+} from '../src/components/StartupIntro';
 import { apiClient, endSession, publicClient } from '../src/api/client';
 
 const textOf = (app: ReactTestRenderer.ReactTestInstance) =>
@@ -22,7 +25,7 @@ async function renderApp(showIntro = false) {
   });
   if (!showIntro) {
     await ReactTestRenderer.act(async () =>
-      app.root.findByType(Video).props.onEnd(),
+      app.root.findByType(StartupIntro).props.onFinish(),
     );
   }
   return app;
@@ -85,25 +88,27 @@ test('guests open on the home feed and sign in only when needed', async () => {
   await ReactTestRenderer.act(async () => signIn.props.onPress());
   const login = textOf(app.root);
   expect(login).toContain('Quên mật khẩu?');
-  expect(login).toContain('Tạo tài khoản');
+  expect(login).toContain('Tạo tài khoản mới');
   // The sign-in sheet can be closed to keep browsing.
   expect(
     app.root.findAll(node => node.props.accessibilityLabel === 'Đóng').length,
   ).toBeGreaterThan(0);
 });
 
-test.each(['onEnd', 'onError'] as const)(
-  'opens the app after the startup video fires %s',
-  async event => {
+test('opens the app on its own when the intro ends', async () => {
+  jest.useFakeTimers();
+  try {
     const app = await renderApp(true);
-    expect(textOf(app.root)).toContain('Bỏ qua');
+    expect(textOf(app.root)).toContain('AppBlog');
     expect(textOf(app.root)).not.toContain('Trang chủ');
-    await ReactTestRenderer.act(async () =>
-      app.root.findByType(Video).props[event](),
-    );
+    await ReactTestRenderer.act(async () => {
+      jest.advanceTimersByTime(INTRO_DURATION_MS);
+    });
     expect(textOf(app.root)).toContain('Trang chủ');
-  },
-);
+  } finally {
+    jest.useRealTimers();
+  }
+});
 
 test.each(['user', 'admin'] as const)(
   'opens the screens appropriate for the %s role',

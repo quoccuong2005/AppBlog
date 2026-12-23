@@ -2,7 +2,7 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SkeletonBlock, SkeletonGroup } from '../design/Skeleton';
-import { ev, radius, space } from '../design/tokens';
+import { ev, space } from '../design/tokens';
 
 export function LoadingRows({ count = 3 }: { count?: number }) {
   return (
@@ -21,16 +21,15 @@ export function LoadingRows({ count = 3 }: { count?: number }) {
 }
 
 const styles = StyleSheet.create({
-  rows: { gap: space.sm },
+  rows: {},
+  // Flat list rows divided by a hairline, like the rows they stand in for.
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
-    padding: space.md,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: ev.hairline,
-    backgroundColor: ev.surface,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: ev.hairline,
   },
   text: { flex: 1, gap: space.xs },
 });

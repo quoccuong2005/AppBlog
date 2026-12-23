@@ -213,7 +213,7 @@ export function Pop({
 }
 
 const BURST_DOTS = [0, 45, 90, 135, 180, 225, 270, 315];
-const BURST_COLORS = [ev.lilac, ev.accent, '#F3A07A'];
+const BURST_COLORS = [ev.lilac, ev.danger, '#FF8A80'];
 
 /**
  * Like burst: when `active` turns true, a ring and eight dots spread from the

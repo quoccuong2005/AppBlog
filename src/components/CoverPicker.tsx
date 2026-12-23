@@ -85,36 +85,44 @@ export function CoverPicker({
   }
 
   return (
-    <View style={styles.root}>
-      <Text style={styles.label}>Ảnh bìa</Text>
+    <View style={[styles.root, value ? styles.rootFull : null]}>
       {value ? (
         <>
-          {value.kind === 'local' ? (
-            <Image
-              source={{ uri: value.image.uri }}
-              style={styles.preview}
-              accessibilityIgnoresInvertColors
-              accessible
-              accessibilityLabel="Ảnh bìa đã chọn"
-            />
-          ) : (
-            <PostImage uri={value.url} style={styles.preview} />
-          )}
+          <View>
+            {value.kind === 'local' ? (
+              <Image
+                source={{ uri: value.image.uri }}
+                style={styles.preview}
+                accessibilityIgnoresInvertColors
+                accessible
+                accessibilityLabel="Ảnh bìa đã chọn"
+              />
+            ) : (
+              <PostImage uri={value.url} style={styles.preview} />
+            )}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Gỡ ảnh"
+              accessibilityHint="Bỏ ảnh bìa khỏi bài viết"
+              disabled={disabled || busy}
+              hitSlop={8}
+              onPress={() => {
+                setPickError('');
+                onChange(null);
+              }}
+              style={({ pressed }) => [
+                styles.remove,
+                (pressed || disabled || busy) && styles.pressed,
+              ]}
+            >
+              <Icon name="x" size={14} color="#FFFFFF" />
+            </Pressable>
+          </View>
           <View style={styles.actions}>
             <TextButton
               label="Đổi ảnh"
               icon="image"
               onPress={choose}
-              disabled={disabled || busy}
-            />
-            <TextButton
-              label="Gỡ ảnh"
-              icon="trash-2"
-              tone="danger"
-              onPress={() => {
-                setPickError('');
-                onChange(null);
-              }}
               disabled={disabled || busy}
             />
           </View>
@@ -123,21 +131,19 @@ export function CoverPicker({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Chọn ảnh bìa"
-          accessibilityHint="Mở thư viện ảnh trên máy"
+          accessibilityHint="Không bắt buộc. JPG, PNG hoặc WebP, dưới 4 MB."
           accessibilityState={{ disabled: disabled || busy, busy }}
           disabled={disabled || busy}
           onPress={choose}
+          hitSlop={6}
           style={({ pressed }) => [
-            styles.empty,
-            !!message && styles.emptyError,
+            styles.add,
+            !!message && styles.addError,
             pressed && styles.pressed,
           ]}
         >
-          <Icon name="image" size={24} color={ev.accent} />
-          <Text style={styles.emptyTitle}>Chọn ảnh bìa</Text>
-          <Text style={styles.caption}>
-            Không bắt buộc. JPG, PNG hoặc WebP, dưới 4 MB.
-          </Text>
+          <Icon name="image" size={20} color={ev.muted} />
+          <Text style={styles.addText}>Ảnh bìa</Text>
         </Pressable>
       )}
       {message ? (
@@ -150,39 +156,42 @@ export function CoverPicker({
 }
 
 const styles = StyleSheet.create({
-  root: { gap: 8 },
-  label: { fontSize: 15, lineHeight: 20, fontWeight: '600', color: ev.ink },
+  root: { gap: 6, flexShrink: 1 },
+  rootFull: { width: '100%' },
   preview: {
     width: '100%',
     aspectRatio: 16 / 9,
     borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#D1D1D6',
     backgroundColor: ev.neutralBg,
   },
-  actions: { flexDirection: 'row', gap: 20 },
-  empty: {
-    minHeight: 132,
+  // Round dark "x" on the cover's corner, like removing an attachment.
+  remove: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
-    paddingHorizontal: 16,
-    borderRadius: 12,
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+  },
+  actions: { flexDirection: 'row', gap: 20 },
+  add: {
+    minHeight: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    borderRadius: 18,
     borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: ev.controlBorder,
-    backgroundColor: ev.subtleSurface,
+    borderColor: '#D1D1D6',
+    alignSelf: 'flex-start',
   },
-  emptyError: { borderColor: ev.danger },
+  addError: { borderColor: ev.danger },
+  addText: { fontSize: 15, lineHeight: 20, fontWeight: '600', color: ev.ink },
   pressed: { opacity: 0.6 },
-  emptyTitle: {
-    fontSize: 17,
-    lineHeight: 22,
-    fontWeight: '600',
-    color: ev.accent,
-  },
-  caption: {
-    ...StyleSheet.flatten(text.caption),
-    color: ev.muted,
-    textAlign: 'center',
-  },
   error: { ...StyleSheet.flatten(text.caption), color: ev.danger },
 });

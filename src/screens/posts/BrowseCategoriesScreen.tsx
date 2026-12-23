@@ -16,14 +16,12 @@ import type { FeedCategory } from '../../api/feed.models';
 import { LoadingRows } from '../../components/LoadingRows';
 import {
   EmptyState,
-  Icon,
   Notice,
   Screen,
   shared,
   TextButton,
 } from '../../components/ui';
 import { FadeIn } from '../../design/Motion';
-import { PageHeader } from '../../design/PageHeader';
 import {
   COMPACT_FONT_SCALE,
   HEADING_FONT_SCALE,
@@ -91,7 +89,21 @@ export function BrowseCategoriesScreen({
         keyExtractor={category => String(category.id)}
         ListHeaderComponent={
           <View style={styles.header}>
-            <PageHeader title="Chuyên mục" subtitle={subtitle} />
+            <View style={styles.titleBlock}>
+              <Text
+                accessibilityRole="header"
+                maxFontSizeMultiplier={HEADING_FONT_SCALE}
+                style={styles.pageTitle}
+              >
+                Chuyên mục
+              </Text>
+              <Text
+                maxFontSizeMultiplier={COMPACT_FONT_SCALE}
+                style={styles.pageSubtitle}
+              >
+                {subtitle}
+              </Text>
+            </View>
             {error ? (
               <View style={styles.error}>
                 <Notice message={error} />
@@ -139,12 +151,24 @@ export function BrowseCategoriesScreen({
                 }
                 style={({ pressed }) => [styles.row, pressed && styles.pressed]}
               >
+                <View style={styles.tile}>
+                  <Text allowFontScaling={false} style={styles.tileText}>
+                    {Array.from(item.name.trim())[0]?.toLocaleUpperCase('vi') ??
+                      '#'}
+                  </Text>
+                </View>
                 <View style={styles.rowText}>
                   <Text
                     maxFontSizeMultiplier={HEADING_FONT_SCALE}
-                    style={text.body}
+                    style={styles.name}
                   >
                     {item.name}
+                  </Text>
+                  <Text
+                    maxFontSizeMultiplier={COMPACT_FONT_SCALE}
+                    style={styles.count}
+                  >
+                    {`${item.post_count} bài viết`}
                   </Text>
                   {item.description ? (
                     <Text numberOfLines={2} style={text.caption}>
@@ -152,13 +176,6 @@ export function BrowseCategoriesScreen({
                     </Text>
                   ) : null}
                 </View>
-                <Text
-                  maxFontSizeMultiplier={COMPACT_FONT_SCALE}
-                  style={styles.count}
-                >
-                  {item.post_count}
-                </Text>
-                <Icon name="chevron-right" size={18} color="#C4C4C7" />
               </Pressable>
             </FadeIn>
           );
@@ -170,21 +187,41 @@ export function BrowseCategoriesScreen({
 
 const styles = StyleSheet.create({
   list: { gap: 0 },
-  header: { gap: space.sm, paddingBottom: space.xs },
+  header: { gap: space.sm, paddingBottom: space.xxs },
+  titleBlock: { paddingTop: space.sm, gap: 4 },
+  pageTitle: {
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: '800',
+    letterSpacing: -0.5,
+    color: ev.ink,
+  },
+  pageSubtitle: { fontSize: 15, lineHeight: 20, color: ev.muted },
   error: { gap: space.xxs },
   row: {
-    minHeight: 56,
+    minHeight: 72,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.sm,
-    paddingVertical: space.sm,
+    gap: 14,
+    paddingVertical: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: '#D1D1D6',
   },
   pressed: { opacity: 0.55 },
+  tile: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: ev.highlight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tileText: { fontSize: 18, fontWeight: '800', color: ev.ink },
   rowText: { flex: 1, gap: 2 },
+  name: { fontSize: 17, lineHeight: 22, fontWeight: '700', color: ev.ink },
   count: {
-    fontSize: 17,
+    fontSize: 14,
+    lineHeight: 19,
     color: ev.muted,
     fontVariant: ['tabular-nums'],
   },

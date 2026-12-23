@@ -10,10 +10,9 @@ import {
   EmptyState,
   Screen,
   TextButton,
-  shared,
 } from '../../components/ui';
 import type { RootStackParams } from '../../navigation/types';
-import { colors, type } from '../../theme';
+import { colors } from '../../theme';
 
 type ProfileState =
   | { status: 'loading' }
@@ -59,7 +58,7 @@ export function AuthorProfileScreen({
   }, [userId, attempt]);
 
   return (
-    <Screen title="Hồ sơ tác giả" back={navigation.goBack} bottom>
+    <Screen back={navigation.goBack} bottom>
       <Content>
         {state.status === 'loading' && <LoadingRows count={2} />}
         {state.status === 'error' && (
@@ -79,26 +78,27 @@ export function AuthorProfileScreen({
         {state.status === 'ready' && (
           <>
             <View style={styles.identity}>
-              <View style={styles.avatarRing}>
-                <Avatar
-                  name={state.profile.name}
-                  uri={state.profile.avatar}
-                  size={84}
-                />
-              </View>
               <Text
                 accessibilityRole="header"
+                accessibilityLabel={`Hồ sơ tác giả ${state.profile.name}`}
                 maxFontSizeMultiplier={1.4}
-                style={[type.heading, styles.name]}
+                style={styles.name}
               >
                 {state.profile.name}
               </Text>
+              <Avatar
+                name={state.profile.name}
+                uri={state.profile.avatar}
+                size={76}
+              />
             </View>
-            <View style={[shared.card, styles.bio]}>
-              <Text accessibilityRole="header" style={type.title}>
+            <View style={styles.bio}>
+              <Text accessibilityRole="header" style={styles.bioLabel}>
                 Giới thiệu
               </Text>
-              <Text style={state.profile.bio ? type.body : type.muted}>
+              <Text
+                style={[styles.bioText, !state.profile.bio && styles.bioEmpty]}
+              >
                 {state.profile.bio || 'Chưa có thông tin'}
               </Text>
             </View>
@@ -110,19 +110,28 @@ export function AuthorProfileScreen({
 }
 
 const styles = StyleSheet.create({
+  // Threads-style identity: name on the left, avatar on the right.
   identity: {
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 28,
-    paddingHorizontal: 20,
-    gap: 12,
-    borderRadius: 20,
-    backgroundColor: colors.violetWash,
+    gap: 16,
+    paddingTop: 8,
   },
-  avatarRing: {
-    borderRadius: 48,
-    padding: 4,
-    backgroundColor: colors.surface,
+  name: {
+    flex: 1,
+    fontSize: 26,
+    lineHeight: 31,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+    color: colors.ink,
   },
-  name: { textAlign: 'center' },
-  bio: { gap: 8 },
+  bio: { gap: 4, marginTop: 14 },
+  bioLabel: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
+    color: colors.muted,
+  },
+  bioText: { fontSize: 16, lineHeight: 23, color: colors.ink },
+  bioEmpty: { color: '#8E8E93' },
 });

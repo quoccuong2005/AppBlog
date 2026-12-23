@@ -1,15 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { authApi } from '../../api/auth.api';
 import { statusOf } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import { validateNewPassword } from '../../auth/validation';
-import { Button, Field, Notice, TextButton } from '../../components/ui';
+import { Notice } from '../../components/ui';
 import { useSubmission } from '../../hooks/useSubmission';
 import type { AuthStackParams } from '../../navigation/types';
-import { colors, type } from '../../theme';
-import { AuthFrame } from './AuthFrame';
+import { colors } from '../../theme';
+import { AuthButton, AuthField, AuthFrame, AuthLink } from './AuthFrame';
 
 type Props<T extends keyof AuthStackParams> = NativeStackScreenProps<
   AuthStackParams,
@@ -34,10 +34,9 @@ function EmailField({
   editable: boolean;
 }) {
   return (
-    <Field
+    <AuthField
       label="Địa chỉ email"
-      icon="mail"
-      placeholder="ban@example.com"
+      placeholder="ban@vidu.com"
       value={value}
       onChangeText={update}
       keyboardType="email-address"
@@ -87,69 +86,63 @@ export function LoginScreen({ navigation, route }: Props<'Login'>) {
     <AuthFrame
       cover
       title="Đăng nhập"
-      detail={route.params?.reason ?? 'Dùng tài khoản Blog của bạn.'}
+      detail={
+        route.params?.reason ?? 'Đăng nhập để thích, bình luận và viết bài.'
+      }
       onClose={close}
-    >
-      <View style={styles.form}>
-        <EmailField
-          value={email}
-          editable={!busy}
-          update={value => {
-            setEmail(value);
-            setNeedsVerification(false);
-          }}
-        />
-        <Field
-          label="Mật khẩu"
-          icon="lock"
-          placeholder="Nhập mật khẩu"
-          password
-          autoComplete="current-password"
-          autoCapitalize="none"
-          editable={!busy}
-          value={password}
-          onChangeText={setPassword}
-          onSubmitEditing={login}
-        />
-        <View style={styles.forgot}>
-          <TextButton
-            label="Quên mật khẩu?"
-            disabled={busy}
-            onPress={() => navigation.navigate('ForgotPassword')}
-          />
-        </View>
-        {error ? (
-          <Notice message={error} />
-        ) : (
-          route.params?.message && (
-            <Notice message={route.params.message} tone="success" />
-          )
-        )}
-        {needsVerification && (
-          <TextButton
-            label="Xác thực email"
-            onPress={() =>
-              navigation.navigate('VerifyOTP', {
-                email: normalizedEmail(email),
-              })
-            }
-          />
-        )}
-        <Button
-          label="Đăng nhập"
-          icon="arrow-right"
-          busy={busy}
-          onPress={login}
-        />
-      </View>
-      <View style={styles.footer}>
-        <Text style={type.muted}>Chưa có tài khoản?</Text>
-        <TextButton
-          label="Tạo tài khoản"
+      footer={
+        <AuthButton
+          label="Tạo tài khoản mới"
+          outline
           disabled={busy}
           onPress={() => navigation.navigate('Register')}
         />
+      }
+    >
+      <EmailField
+        value={email}
+        editable={!busy}
+        update={value => {
+          setEmail(value);
+          setNeedsVerification(false);
+        }}
+      />
+      <AuthField
+        label="Mật khẩu"
+        placeholder="Mật khẩu"
+        password
+        autoComplete="current-password"
+        autoCapitalize="none"
+        editable={!busy}
+        value={password}
+        onChangeText={setPassword}
+        onSubmitEditing={login}
+      />
+      {error ? (
+        <Notice message={error} />
+      ) : (
+        route.params?.message && (
+          <Notice message={route.params.message} tone="success" />
+        )
+      )}
+      {needsVerification && (
+        <AuthLink
+          label="Xác thực email"
+          onPress={() =>
+            navigation.navigate('VerifyOTP', {
+              email: normalizedEmail(email),
+            })
+          }
+        />
+      )}
+      <View style={styles.primary}>
+        <AuthButton label="Đăng nhập" busy={busy} onPress={login} />
       </View>
+      <AuthLink
+        label="Quên mật khẩu?"
+        disabled={busy}
+        onPress={() => navigation.navigate('ForgotPassword')}
+      />
     </AuthFrame>
   );
 }
@@ -178,11 +171,20 @@ export function RegisterScreen({ navigation }: Props<'Register'>) {
       title="Tạo tài khoản"
       detail="Dùng email bạn có thể truy cập để nhận mã xác thực."
       back={navigation.goBack}
+      footer={
+        <View style={styles.switchRow}>
+          <Text style={styles.switchText}>Đã có tài khoản?</Text>
+          <AuthLink
+            label="Đăng nhập"
+            disabled={busy}
+            onPress={() => navigation.navigate('Login')}
+          />
+        </View>
+      }
     >
-      <Field
+      <AuthField
         label="Tên hiển thị"
-        icon="user"
-        placeholder="Tên của bạn"
+        placeholder="Tên mọi người sẽ thấy"
         autoComplete="name"
         autoCapitalize="words"
         value={name}
@@ -190,9 +192,8 @@ export function RegisterScreen({ navigation }: Props<'Register'>) {
         editable={!busy}
       />
       <EmailField value={email} update={setEmail} editable={!busy} />
-      <Field
+      <AuthField
         label="Mật khẩu"
-        icon="lock"
         placeholder="Ít nhất 6 ký tự"
         password
         autoComplete="new-password"
@@ -201,10 +202,9 @@ export function RegisterScreen({ navigation }: Props<'Register'>) {
         onChangeText={setPassword}
         editable={!busy}
       />
-      <Field
+      <AuthField
         label="Nhập lại mật khẩu"
-        icon="lock"
-        placeholder="Xác nhận mật khẩu"
+        placeholder="Nhập lại mật khẩu"
         password
         autoCapitalize="none"
         value={confirmation}
@@ -213,13 +213,73 @@ export function RegisterScreen({ navigation }: Props<'Register'>) {
         onSubmitEditing={register}
       />
       {error && <Notice message={error} />}
-      <Button
-        label="Đăng ký"
-        icon="arrow-right"
-        busy={busy}
-        onPress={register}
-      />
+      <View style={styles.primary}>
+        <AuthButton label="Đăng ký" busy={busy} onPress={register} />
+      </View>
     </AuthFrame>
+  );
+}
+
+const CODE_LENGTH = 6;
+
+/**
+ * Six digit boxes over one real input: the input (transparent, on top) keeps
+ * the number pad, paste and one-time-code autofill; the boxes only draw the
+ * digits and mark the next one while typing.
+ */
+function CodeBoxes({
+  value,
+  editable,
+  onChange,
+  onSubmit,
+}: {
+  value: string;
+  editable: boolean;
+  onChange: (value: string) => void;
+  onSubmit: () => void;
+}) {
+  const [focused, setFocused] = useState(false);
+  const digits = Array.from({ length: CODE_LENGTH }, (_, i) => value[i] ?? '');
+  return (
+    <View style={styles.codeWrap}>
+      <View
+        style={styles.codeRow}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        {digits.map((digit, index) => {
+          const current =
+            focused &&
+            (index === value.length ||
+              (value.length === CODE_LENGTH && index === CODE_LENGTH - 1));
+          return (
+            <View
+              key={index}
+              style={[styles.codeBox, current && styles.codeBoxCurrent]}
+            >
+              <Text allowFontScaling={false} style={styles.codeDigit}>
+                {digit}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
+      <TextInput
+        accessibilityLabel="Mã xác thực"
+        keyboardType="number-pad"
+        autoComplete="one-time-code"
+        textContentType="oneTimeCode"
+        maxLength={CODE_LENGTH}
+        editable={editable}
+        value={value}
+        onChangeText={onChange}
+        onSubmitEditing={onSubmit}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        caretHidden
+        style={styles.codeInput}
+      />
+    </View>
   );
 }
 
@@ -245,20 +305,18 @@ export function VerifyOTPScreen({ navigation, route }: Props<'VerifyOTP'>) {
   return (
     <AuthFrame
       title="Xác thực email"
-      detail={`Nhập mã 6 số được gửi đến ${email}.`}
+      detail={
+        <>
+          Nhập mã 6 số được gửi đến <Text style={styles.strong}>{email}</Text>.
+        </>
+      }
       back={navigation.goBack}
     >
-      <Field
-        label="Mã xác thực"
-        icon="hash"
-        placeholder="000000"
-        keyboardType="number-pad"
-        autoComplete="one-time-code"
-        maxLength={6}
-        editable={!busy}
+      <CodeBoxes
         value={otp}
-        onChangeText={value => setOtp(value.replace(/[^0-9]/g, ''))}
-        style={styles.code}
+        editable={!busy}
+        onChange={value => setOtp(value.replace(/[^0-9]/g, ''))}
+        onSubmit={verify}
       />
       {error ? (
         <Notice message={error} />
@@ -270,8 +328,10 @@ export function VerifyOTPScreen({ navigation, route }: Props<'VerifyOTP'>) {
           />
         )
       )}
-      <Button label="Xác thực" icon="check" busy={busy} onPress={verify} />
-      <TextButton
+      <View style={styles.primary}>
+        <AuthButton label="Xác thực" busy={busy} onPress={verify} />
+      </View>
+      <AuthLink
         label="Gửi lại mã"
         disabled={busy}
         onPress={() =>
@@ -315,22 +375,23 @@ export function ForgotPasswordScreen({ navigation }: Props<'ForgotPassword'>) {
           />
         )
       )}
-      <Button
-        label="Gửi liên kết"
-        icon="send"
-        busy={busy}
-        onPress={() =>
-          submit(async () => {
-            const address = normalizedEmail(email);
-            if (!validEmail(address)) {
-              throw new Error('Nhập địa chỉ email hợp lệ.');
-            }
-            await authApi.forgotPassword(address);
-            setSent(true);
-          })
-        }
-      />
-      <TextButton
+      <View style={styles.primary}>
+        <AuthButton
+          label="Gửi liên kết"
+          busy={busy}
+          onPress={() =>
+            submit(async () => {
+              const address = normalizedEmail(email);
+              if (!validEmail(address)) {
+                throw new Error('Nhập địa chỉ email hợp lệ.');
+              }
+              await authApi.forgotPassword(address);
+              setSent(true);
+            })
+          }
+        />
+      </View>
+      <AuthLink
         label="Tôi đã có liên kết đặt lại"
         disabled={busy}
         onPress={() => navigation.navigate('ResetPassword')}
@@ -362,19 +423,17 @@ export function ResetPasswordScreen({ navigation }: Props<'ResetPassword'>) {
       detail="Dán liên kết hoặc mã nhận được từ email đặt lại mật khẩu."
       back={navigation.goBack}
     >
-      <Field
+      <AuthField
         label="Liên kết hoặc mã"
-        icon="link"
-        placeholder="Dán từ email"
+        placeholder="Dán vào đây"
         value={link}
         onChangeText={setLink}
         editable={!busy}
         autoCapitalize="none"
         autoCorrect={false}
       />
-      <Field
+      <AuthField
         label="Mật khẩu mới"
-        icon="lock"
         placeholder="Ít nhất 6 ký tự"
         password
         autoComplete="new-password"
@@ -382,59 +441,78 @@ export function ResetPasswordScreen({ navigation }: Props<'ResetPassword'>) {
         onChangeText={setPassword}
         editable={!busy}
       />
-      <Field
+      <AuthField
         label="Nhập lại mật khẩu"
-        icon="lock"
-        placeholder="Xác nhận mật khẩu"
+        placeholder="Nhập lại mật khẩu mới"
         password
         value={confirmation}
         onChangeText={setConfirmation}
         editable={!busy}
       />
       {error && <Notice message={error} />}
-      <Button
-        label="Lưu mật khẩu mới"
-        icon="check"
-        busy={busy}
-        onPress={() =>
-          submit(async () => {
-            const token = resetToken(link);
-            if (!token) {
-              throw new Error('Liên kết hoặc mã đặt lại chưa hợp lệ.');
-            }
-            validateNewPassword(password, confirmation);
-            await authApi.resetPassword(token, password);
-            navigation.popTo('Login', {
-              message: 'Đã đổi mật khẩu. Hãy đăng nhập bằng mật khẩu mới.',
-            });
-          })
-        }
-      />
+      <View style={styles.primary}>
+        <AuthButton
+          label="Lưu mật khẩu mới"
+          busy={busy}
+          onPress={() =>
+            submit(async () => {
+              const token = resetToken(link);
+              if (!token) {
+                throw new Error('Liên kết hoặc mã đặt lại chưa hợp lệ.');
+              }
+              validateNewPassword(password, confirmation);
+              await authApi.resetPassword(token, password);
+              navigation.popTo('Login', {
+                message: 'Đã đổi mật khẩu. Hãy đăng nhập bằng mật khẩu mới.',
+              });
+            })
+          }
+        />
+      </View>
     </AuthFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  form: { gap: 16 },
-  forgot: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    marginTop: -10,
-    marginBottom: -6,
-  },
-  footer: {
+  primary: { marginTop: 8 },
+  switchRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    columnGap: 6,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingTop: 4,
+    columnGap: 4,
   },
-  code: {
-    ...type.mono,
+  switchText: { fontSize: 15, lineHeight: 20, color: colors.muted },
+  strong: { color: colors.ink, fontWeight: '600' },
+  codeWrap: { position: 'relative' },
+  codeRow: { flexDirection: 'row', gap: 8 },
+  codeBox: {
+    flex: 1,
+    height: 56,
+    borderRadius: 12,
+    backgroundColor: '#F2F2F7',
+    borderWidth: 2,
+    borderColor: '#F2F2F7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  codeBoxCurrent: { borderColor: colors.ink },
+  codeDigit: {
+    fontSize: 26,
+    lineHeight: 32,
+    fontWeight: '700',
     color: colors.ink,
-    letterSpacing: 10,
-    fontSize: 22,
-    lineHeight: 28,
+    fontVariant: ['tabular-nums'],
+  },
+  // Covers the boxes so a tap anywhere focuses it; its own text is invisible.
+  codeInput: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    color: 'transparent',
+    fontSize: 1,
+    opacity: 0.02,
   },
 });

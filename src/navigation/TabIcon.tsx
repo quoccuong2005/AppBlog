@@ -2,7 +2,8 @@
 // selected tab gets a short scale bump so the change of tab is felt; no bump
 // with Reduce Motion.
 import React, { useEffect, useRef } from 'react';
-import { Animated, StyleSheet } from 'react-native';
+import { Animated, StyleSheet, View } from 'react-native';
+import { colors } from '../theme';
 import { Icon, type IconName } from '../design/Icon';
 import { useReducedMotion } from '../design/useReducedMotion';
 
@@ -48,4 +49,32 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+});
+
+/**
+ * The compose tab: a "+" in a grey tile instead of a labelled glyph, so the
+ * one action that creates content stands apart from the places you visit.
+ */
+export function ComposeTabIcon({ focused }: { focused: boolean }) {
+  return (
+    <View style={[composeStyles.tile, focused && composeStyles.tileFocused]}>
+      <Icon
+        name="plus"
+        size={24}
+        color={focused ? colors.surface : colors.ink}
+      />
+    </View>
+  );
+}
+
+const composeStyles = StyleSheet.create({
+  tile: {
+    width: 56,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: '#ECECF0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tileFocused: { backgroundColor: colors.ink },
 });

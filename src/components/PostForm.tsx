@@ -1,15 +1,24 @@
-import React, { useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useRef, useState, type ReactNode } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type TextInputProps,
+} from 'react-native';
 import { CategoryCreatedUnsyncedError, categoryApi } from '../api/category.api';
 import { errorMessage } from '../api/client';
 import { uploadApi } from '../api/upload.api';
 import { useSubmission } from '../hooks/useSubmission';
-import { ev, space, text } from '../design/tokens';
+import { COMPACT_FONT_SCALE, ev, space, text } from '../design/tokens';
 import { CategoryPicker } from './CategoryPicker';
 import { CoverPicker, type Cover } from './CoverPicker';
 import { SegmentedTabs, type SegmentOption } from './feed/SegmentedTabs';
 import { PostContent } from './PostContent';
-import { Button, Field, Notice, type IconName } from './ui';
+import { Avatar, Content, Icon, Notice } from './ui';
 import { colors } from '../theme';
 
 export interface PostFormValues {
@@ -20,10 +29,21 @@ export interface PostFormValues {
 }
 
 interface Props {
+  /** Title in the compose bar, e.g. "Bài viết mới". */
   heading: string;
-  subtitle: string;
+  /** Full name of the submit action, read by VoiceOver ("Gửi bài chờ duyệt"). */
   submitLabel: string;
-  submitIcon: IconName;
+  /** Short visible label of the submit pill ("Đăng", "Lưu"). */
+  submitShortLabel: string;
+  /** "Hủy" in the compose bar; hidden when absent. */
+  onCancel?: () => void;
+  cancelHint?: string;
+  /** Who is writing: shown as avatar and name beside the fields. */
+  author?: { name: string; avatar?: string | null } | null;
+  /** Notices above the composer (e.g. why a post was rejected). */
+  banner?: ReactNode;
+  /** One line under the composer (e.g. "Bài sẽ hiển thị sau khi Admin duyệt."). */
+  footnote?: string;
   initialValues?: Partial<PostFormValues>;
   initialCategoryName?: string;
   contentLabel?: string;
@@ -58,9 +78,13 @@ function initialCover(thumbnail: string | null | undefined): Cover | null {
 /** Shared controlled form for creating and editing posts. */
 export function PostForm({
   heading,
-  subtitle,
   submitLabel,
-  submitIcon,
+  submitShortLabel,
+  onCancel,
+  cancelHint,
+  author,
+  banner,
+  footnote,
   initialValues,
   initialCategoryName,
   contentLabel,
@@ -209,7 +233,7 @@ export function PostForm({
     contentLabel ??
     (contentOptional ? 'Nội dung bài viết (tùy chọn cập nhật)' : 'Nội dung *');
   const modeSwitch = (
-    <View style={styles.modeSwitch}>
+    <View style={styles.modeSwitch} accessibilityLabel="Chế độ nội dung">
       <SegmentedTabs
         options={CONTENT_MODES}
         value={contentMode}
@@ -222,162 +246,382 @@ export function PostForm({
   );
 
   return (
-    <View style={styles.form}>
-      <View style={styles.formHeader}>
-        <Text accessibilityRole="header" style={text.title}>
-          {heading}
-        </Text>
-        <Text style={text.caption}>{subtitle}</Text>
-      </View>
-      <Field
-        label="Tiêu đề *"
-        placeholder="Đặt một tiêu đề hấp dẫn"
-        value={title}
-        onChangeText={edited(setTitle)}
-        editable={!locked}
-        maxLength={200}
-        error={titleError}
-        helper={`${title.length}/200 ký tự`}
+    <View style={styles.screen}>
+      <ComposeHeader
+        title={heading}
+        onCancel={onCancel}
+        cancelHint={cancelHint}
+        action={
+          <SubmitAction
+            label={submitLabel}
+            shortLabel={submitShortLabel}
+            busy={submission.busy}
+            disabled={disabled}
+            onPress={handlePress}
+          />
+        }
       />
-      {contentMode === 'write' ? (
-        <Field
-          label={resolvedContentLabel}
-          labelAccessory={modeSwitch}
-          helper={MARKDOWN_HINT}
-          placeholder={
-            contentPlaceholder ??
-            (contentOptional
-              ? 'Nhập nội dung mới nếu muốn cập nhật (để trống để giữ nguyên nội dung cũ)'
-              : 'Bắt đầu viết câu chuyện của bạn...')
-          }
-          value={content}
-          onChangeText={edited(setContent)}
-          editable={!locked}
-          multiline
-          // Fixed height: long content scrolls inside the field (with the iOS
-          // scroll bar) instead of stretching the form.
-          scrollEnabled
-          style={styles.contentInput}
-          error={contentError}
-        />
-      ) : (
-        <View style={styles.previewField}>
-          <View style={styles.labelRow}>
-            <Text style={[text.label, styles.labelGrow]}>
-              {resolvedContentLabel}
-            </Text>
-            {modeSwitch}
-          </View>
-          <View
-            style={[
-              styles.previewBox,
-              contentError ? styles.previewError : null,
-            ]}
-            onLayout={event =>
-              setPreviewWidth(
-                Math.max(
-                  0,
-                  event.nativeEvent.layout.width - PREVIEW_PADDING * 2 - 2,
-                ),
-              )
-            }
-          >
-            <ScrollView
-              ref={previewScroll}
-              nestedScrollEnabled
-              showsVerticalScrollIndicator
-              accessibilityLabel="Xem trước nội dung"
-              contentContainerStyle={styles.previewContent}
-              onContentSizeChange={(_w, height) => {
-                // Nội dung dài hơn ô: nháy thanh cuộn một lần để báo là cuộn được.
-                if (!previewFlashed.current && height > CONTENT_BOX_HEIGHT) {
-                  previewFlashed.current = true;
-                  previewScroll.current?.flashScrollIndicators();
+      <Content keyboard contentContainerStyle={styles.scroll}>
+        {banner}
+        <View style={styles.composer}>
+          {author ? (
+            <View style={styles.rail}>
+              <Avatar name={author.name} uri={author.avatar} size={36} />
+              <View style={styles.railLine} />
+            </View>
+          ) : null}
+          <View style={styles.body}>
+            {author ? (
+              <Text style={styles.author} numberOfLines={1}>
+                {author.name}
+              </Text>
+            ) : null}
+            <ComposeField
+              label="Tiêu đề *"
+              placeholder="Tiêu đề bài viết"
+              value={title}
+              onChangeText={edited(setTitle)}
+              editable={!locked}
+              maxLength={200}
+              error={titleError}
+              helper={`${title.length}/200 ký tự`}
+              style={styles.titleInput}
+            />
+            {contentMode === 'write' ? (
+              <ComposeField
+                label={resolvedContentLabel}
+                helper={MARKDOWN_HINT}
+                placeholder={
+                  contentPlaceholder ??
+                  (contentOptional
+                    ? 'Nhập nội dung mới nếu muốn cập nhật (để trống để giữ nguyên nội dung cũ)'
+                    : 'Bạn muốn chia sẻ điều gì? Hỗ trợ Markdown.')
+                }
+                value={content}
+                onChangeText={edited(setContent)}
+                editable={!locked}
+                multiline
+                // Fixed height: long content scrolls inside the field (with the
+                // iOS scroll bar) instead of stretching the form.
+                scrollEnabled
+                style={styles.contentInput}
+                error={contentError}
+              />
+            ) : (
+              <View style={styles.previewField}>
+                <View
+                  style={[
+                    styles.previewBox,
+                    contentError ? styles.previewError : null,
+                  ]}
+                  onLayout={event =>
+                    setPreviewWidth(
+                      Math.max(
+                        0,
+                        event.nativeEvent.layout.width -
+                          PREVIEW_PADDING * 2 -
+                          2,
+                      ),
+                    )
+                  }
+                >
+                  <ScrollView
+                    ref={previewScroll}
+                    nestedScrollEnabled
+                    showsVerticalScrollIndicator
+                    accessibilityLabel="Xem trước nội dung"
+                    contentContainerStyle={styles.previewContent}
+                    onContentSizeChange={(_w, height) => {
+                      // Nội dung dài hơn ô: nháy thanh cuộn một lần để báo là cuộn được.
+                      if (
+                        !previewFlashed.current &&
+                        height > CONTENT_BOX_HEIGHT
+                      ) {
+                        previewFlashed.current = true;
+                        previewScroll.current?.flashScrollIndicators();
+                      }
+                    }}
+                  >
+                    {!content.trim() ? (
+                      <Text style={text.caption}>
+                        Chưa có nội dung để xem trước.
+                      </Text>
+                    ) : previewWidth > 0 ? (
+                      <PostContent
+                        content={content}
+                        width={previewWidth}
+                        bleed={PREVIEW_PADDING}
+                      />
+                    ) : null}
+                  </ScrollView>
+                </View>
+                <Text
+                  style={[
+                    styles.helper,
+                    contentError ? styles.errorText : null,
+                  ]}
+                  accessibilityRole={contentError ? 'alert' : undefined}
+                >
+                  {contentError ?? MARKDOWN_HINT}
+                </Text>
+              </View>
+            )}
+            <View style={styles.toolbar}>
+              <CoverPicker
+                value={cover}
+                disabled={locked}
+                error={thumbnailError}
+                onChange={next => {
+                  edited(setCover)(next);
+                  setCoverError('');
+                }}
+              />
+              {modeSwitch}
+            </View>
+            <CategoryPicker
+              selectedId={categoryId}
+              proposedName={proposedCategory}
+              initialCategoryName={initialCategoryName}
+              error={categoryError}
+              disabled={locked}
+              onSelect={category => {
+                if (!locked) {
+                  setProposedCategory(null);
+                  edited(setCategoryId)(category.id);
                 }
               }}
-            >
-              {!content.trim() ? (
-                <Text style={text.caption}>Chưa có nội dung để xem trước.</Text>
-              ) : previewWidth > 0 ? (
-                <PostContent
-                  content={content}
-                  width={previewWidth}
-                  bleed={PREVIEW_PADDING}
-                />
-              ) : null}
-            </ScrollView>
+              onPropose={name => {
+                if (!locked) {
+                  edited(setProposedCategory)(name);
+                }
+              }}
+            />
+            {generalError ? <Notice message={generalError} /> : null}
+            {success ? <Notice message={success} tone="success" /> : null}
           </View>
-          <Text
-            style={[text.caption, contentError ? styles.errorText : null]}
-            accessibilityRole={contentError ? 'alert' : undefined}
-          >
-            {contentError ?? MARKDOWN_HINT}
-          </Text>
         </View>
+        {footnote ? (
+          <View style={styles.footnote}>
+            <Icon name="clock" size={16} color={ev.muted} />
+            <Text style={styles.footnoteText}>{footnote}</Text>
+          </View>
+        ) : null}
+      </Content>
+    </View>
+  );
+}
+
+/**
+ * Compose bar: "Hủy" on the left, the title in the middle and the submit
+ * pill on the right, like a native compose sheet.
+ */
+export function ComposeHeader({
+  title,
+  onCancel,
+  cancelHint,
+  action,
+}: {
+  title: string;
+  onCancel?: () => void;
+  cancelHint?: string;
+  action?: ReactNode;
+}) {
+  return (
+    <View style={styles.header}>
+      <View style={styles.headerSide}>
+        {onCancel ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Hủy"
+            accessibilityHint={cancelHint}
+            onPress={onCancel}
+            hitSlop={8}
+            style={({ pressed }) => [styles.cancel, pressed && styles.dim]}
+          >
+            <Text
+              maxFontSizeMultiplier={COMPACT_FONT_SCALE}
+              style={styles.cancelText}
+            >
+              Hủy
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
+      <Text
+        accessibilityRole="header"
+        maxFontSizeMultiplier={COMPACT_FONT_SCALE}
+        numberOfLines={1}
+        style={styles.headerTitle}
+      >
+        {title}
+      </Text>
+      <View style={[styles.headerSide, styles.headerSideEnd]}>{action}</View>
+    </View>
+  );
+}
+
+/** The ink "Đăng" / "Lưu" pill; VoiceOver reads the full action name. */
+export function SubmitAction({
+  label,
+  shortLabel,
+  busy = false,
+  disabled = false,
+  onPress,
+}: {
+  label: string;
+  shortLabel: string;
+  busy?: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  const inactive = busy || disabled;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ busy, disabled: inactive }}
+      disabled={inactive}
+      onPress={onPress}
+      hitSlop={6}
+      style={({ pressed }) => [
+        styles.submit,
+        disabled && !busy && styles.submitDisabled,
+        pressed && styles.dim,
+      ]}
+    >
+      {busy ? (
+        <ActivityIndicator color={colors.surface} />
+      ) : (
+        <Text
+          maxFontSizeMultiplier={COMPACT_FONT_SCALE}
+          style={styles.submitText}
+        >
+          {shortLabel}
+        </Text>
       )}
-      <CoverPicker
-        value={cover}
-        disabled={locked}
-        error={thumbnailError}
-        onChange={next => {
-          edited(setCover)(next);
-          setCoverError('');
-        }}
+    </Pressable>
+  );
+}
+
+/**
+ * Borderless input in the compose column. The label is not drawn (the
+ * placeholder and position say what the field is) but VoiceOver reads it;
+ * an error or the helper sits right under the field.
+ */
+export function ComposeField({
+  label,
+  error,
+  helper,
+  ...props
+}: TextInputProps & { label: string; error?: string; helper?: string }) {
+  const spoken = label.replace(/\s*\*$/, '');
+  const required = spoken !== label;
+  return (
+    <View style={styles.fieldWrap}>
+      <TextInput
+        {...props}
+        accessibilityLabel={spoken}
+        accessibilityHint={
+          error ?? (required ? `Bắt buộc. ${helper ?? ''}`.trim() : helper)
+        }
+        placeholderTextColor={ev.soft}
+        style={[
+          styles.input,
+          props.multiline && styles.multilineInput,
+          props.editable === false && styles.readOnly,
+          props.style,
+        ]}
       />
-      <CategoryPicker
-        selectedId={categoryId}
-        proposedName={proposedCategory}
-        initialCategoryName={initialCategoryName}
-        error={categoryError}
-        disabled={locked}
-        onSelect={category => {
-          if (!locked) {
-            setProposedCategory(null);
-            edited(setCategoryId)(category.id);
-          }
-        }}
-        onPropose={name => {
-          if (!locked) {
-            edited(setProposedCategory)(name);
-          }
-        }}
-      />
-      {generalError ? <Notice message={generalError} /> : null}
-      {success ? <Notice message={success} tone="success" /> : null}
-      <Button
-        label={submitLabel}
-        icon={submitIcon}
-        onPress={handlePress}
-        busy={submission.busy}
-        disabled={disabled}
-      />
+      {error ? (
+        <Text
+          accessibilityRole="alert"
+          style={[styles.helper, styles.errorText]}
+        >
+          {error}
+        </Text>
+      ) : helper ? (
+        <Text style={styles.helper}>{helper}</Text>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  form: { gap: space.lg },
-  formHeader: {
-    gap: 2,
-    paddingTop: space.xs,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: ev.line,
+  screen: { flex: 1 },
+  header: {
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#D1D1D6',
+    backgroundColor: colors.surface,
   },
+  headerSide: { width: 88, flexDirection: 'row', alignItems: 'center' },
+  headerSideEnd: { justifyContent: 'flex-end' },
+  headerTitle: {
+    flex: 1,
+    textAlign: 'center',
+    fontSize: 16,
+    lineHeight: 21,
+    fontWeight: '700',
+    color: ev.ink,
+  },
+  cancel: { minHeight: 44, justifyContent: 'center' },
+  cancelText: { fontSize: 17, lineHeight: 22, color: ev.ink },
+  dim: { opacity: 0.55 },
+  submit: {
+    minWidth: 64,
+    height: 34,
+    paddingHorizontal: 16,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: ev.ink,
+  },
+  submitDisabled: { opacity: 0.35 },
+  submitText: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '700',
+    color: colors.surface,
+  },
+  scroll: { paddingTop: space.md, paddingBottom: space.xxl, gap: space.md },
+  composer: { flexDirection: 'row', gap: 12 },
+  rail: { alignItems: 'center', gap: 8 },
+  railLine: {
+    flex: 1,
+    width: 2,
+    borderRadius: 1,
+    backgroundColor: ev.hairline,
+  },
+  body: { flex: 1, minWidth: 0, gap: space.md },
+  author: { fontSize: 15, lineHeight: 20, fontWeight: '600', color: ev.ink },
+  fieldWrap: { gap: 4 },
+  input: {
+    padding: 0,
+    fontSize: 16,
+    lineHeight: 22,
+    color: ev.ink,
+  },
+  titleInput: { fontSize: 19, lineHeight: 25, fontWeight: '700' },
+  multilineInput: { textAlignVertical: 'top' },
+  readOnly: { opacity: 0.5 },
+  helper: { fontSize: 13, lineHeight: 18, color: ev.muted },
   contentInput: { height: CONTENT_BOX_HEIGHT, minHeight: CONTENT_BOX_HEIGHT },
   modeSwitch: { width: 184 },
-  previewField: { gap: space.xs },
-  labelRow: {
+  toolbar: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: space.xs,
+    gap: space.sm,
   },
-  labelGrow: { flexShrink: 1 },
+  previewField: { gap: 4 },
   previewBox: {
     height: CONTENT_BOX_HEIGHT,
-    borderWidth: 1,
-    borderColor: ev.controlBorder,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#D1D1D6',
     borderRadius: 12,
     overflow: 'hidden',
     backgroundColor: colors.surface,
@@ -389,4 +633,13 @@ const styles = StyleSheet.create({
   },
   previewError: { borderColor: colors.danger },
   errorText: { color: colors.danger },
+  footnote: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingTop: space.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: ev.hairline,
+  },
+  footnoteText: { flex: 1, fontSize: 13, lineHeight: 18, color: ev.muted },
 });

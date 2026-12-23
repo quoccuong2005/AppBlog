@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Keyboard,
   Pressable,
   StyleSheet,
   Text,
@@ -20,6 +21,8 @@ import {
   space,
   text,
 } from '../../design/tokens';
+import { spacing } from '../../theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, Notice, TextButton } from '../ui';
 import { ReasonSheet } from '../feed/ReasonSheet';
 import {
@@ -29,22 +32,24 @@ import {
 } from './CommentComposer';
 import { CommentItem } from './CommentItem';
 
-export function CommentSection({
-  postId,
-  postAuthorId = null,
-  commentLocked,
-  refreshKey = 0,
-  onCountChange,
-  onSignIn,
-}: {
+type ThreadOptions = {
   postId: number;
-  postAuthorId?: number | null;
   commentLocked: boolean;
   refreshKey?: number;
   onCountChange?: (count: number) => void;
-  /** Guests: open sign-in so they can comment. */
-  onSignIn?: () => void;
-}) {
+};
+
+/**
+ * Comment thread state shared by the list and its composer: comments,
+ * realtime updates, the draft and what it replies to or edits. The post
+ * screen uses it to put the composer in a bar pinned to the bottom.
+ */
+export function useCommentThread({
+  postId,
+  commentLocked,
+  refreshKey = 0,
+  onCountChange,
+}: ThreadOptions) {
   const { state } = useAuth();
   const viewer = state.status === 'signedIn' ? state.user : null;
   const viewerId = viewer ? viewer.id : null;
@@ -144,10 +149,101 @@ export function CommentSection({
       },
     ]);
 
+  return {
+    comments,
+    viewer,
+    viewerId,
+    isAdmin,
+    commentLocked,
+    draft,
+    setDraft,
+    target,
+    setTarget,
+    editing,
+    setEditing,
+    reporting,
+    setReporting,
+    actionError,
+    clearMode,
+    submit,
+    toggleHide,
+    remove,
+  };
+}
+
+export type CommentThread = ReturnType<typeof useCommentThread>;
+
+export function CommentSection({
+  postId,
+  postAuthorId = null,
+  commentLocked,
+  refreshKey = 0,
+  onCountChange,
+  onSignIn,
+}: {
+  postId: number;
+  postAuthorId?: number | null;
+  commentLocked: boolean;
+  refreshKey?: number;
+  onCountChange?: (count: number) => void;
+  /** Guests: open sign-in so they can comment. */
+  onSignIn?: () => void;
+}) {
+  const thread = useCommentThread({
+    postId,
+    commentLocked,
+    refreshKey,
+    onCountChange,
+  });
+  return (
+    <CommentThreadView
+      thread={thread}
+      postAuthorId={postAuthorId}
+      onSignIn={onSignIn}
+    />
+  );
+}
+
+/**
+ * The comment list. `docked`: the composer lives in `CommentDock` (pinned
+ * under the screen), so the list shows no composer of its own.
+ */
+export function CommentThreadView({
+  thread,
+  postAuthorId = null,
+  onSignIn,
+  docked = false,
+}: {
+  thread: CommentThread;
+  postAuthorId?: number | null;
+  onSignIn?: () => void;
+  docked?: boolean;
+}) {
+  const {
+    comments,
+    viewer,
+    viewerId,
+    isAdmin,
+    commentLocked,
+    draft,
+    setDraft,
+    target,
+    setTarget,
+    editing,
+    setEditing,
+    reporting,
+    setReporting,
+    actionError,
+    clearMode,
+    submit,
+    toggleHide,
+    remove,
+  } = thread;
   // Replies and edits open the composer right under the comment they act on.
   const inlineFor = editing ?? target;
   // If the target disappears (deleted elsewhere), fall back to the top composer.
   const inlineMode =
+    !docked &&
     viewer !== null &&
     inlineFor !== null &&
     containsComment(comments.items, inlineFor.id);
@@ -189,18 +285,10 @@ export function CommentSection({
         >
           <Text
             maxFontSizeMultiplier={HEADING_FONT_SCALE}
-            style={text.headline}
+            style={styles.heading}
           >
             Bình luận
           </Text>
-          {comments.count !== null && (
-            <Text
-              maxFontSizeMultiplier={HEADING_FONT_SCALE}
-              style={styles.titleCount}
-            >
-              {String(comments.count)}
-            </Text>
-          )}
         </View>
         {comments.hasLoaded && comments.count === null && (
           <Text
@@ -208,7 +296,7 @@ export function CommentSection({
           >{`Đã tải ${comments.loadedRoots}/${comments.total} bình luận gốc`}</Text>
         )}
       </View>
-      {viewerId === null ? (
+      {docked ? null : viewerId === null ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Đăng nhập để bình luận"
@@ -320,6 +408,87 @@ export function CommentSection({
     </View>
   );
 }
+
+/**
+ * The composer pinned under the post: "Viết bình luận…", or "Trả lời X…"
+ * after tapping Trả lời. Guests get a sign-in pill; locked posts a note.
+ */
+export function CommentDock({
+  thread,
+  onSignIn,
+}: {
+  thread: CommentThread;
+  onSignIn?: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  // With the keyboard up the bar sits on it, so the home-indicator inset
+  // would only add a gap.
+  const [keyboard, setKeyboard] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardWillShow', () =>
+      setKeyboard(true),
+    );
+    const hide = Keyboard.addListener('keyboardWillHide', () =>
+      setKeyboard(false),
+    );
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  const { viewer, commentLocked, editing, target, comments } = thread;
+  const mode: ComposerTarget = editing
+    ? { kind: 'edit' }
+    : target
+    ? { kind: 'reply', name: target.authorName }
+    : null;
+  return (
+    <View
+      style={[
+        styles.dock,
+        { paddingBottom: keyboard ? 8 : Math.max(insets.bottom, 8) },
+      ]}
+    >
+      {viewer === null ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Đăng nhập để bình luận"
+          accessibilityHint="Bạn cần tài khoản để bình luận và trả lời."
+          onPress={() => onSignIn?.()}
+          style={({ pressed }) => [
+            styles.dockPill,
+            pressed && styles.guestPressed,
+          ]}
+        >
+          <Text style={styles.dockPlaceholder} numberOfLines={1}>
+            Đăng nhập để bình luận
+          </Text>
+        </Pressable>
+      ) : commentLocked && !editing ? (
+        <View style={styles.dockLocked}>
+          <Icon name="lock" size={15} color={ev.muted} />
+          <Text style={styles.dockLockedText}>
+            Bình luận đã bị khóa cho bài viết này.
+          </Text>
+        </View>
+      ) : (
+        <CommentComposer
+          value={thread.draft}
+          onChange={thread.setDraft}
+          onSubmit={thread.submit}
+          onCancel={thread.clearMode}
+          target={mode}
+          busy={comments.busy}
+          disabled={commentLocked && !editing}
+          viewerName={viewer.name}
+          viewerAvatar={viewer.avatar}
+          docked
+        />
+      )}
+    </View>
+  );
+}
+
 function containsComment(items: Comment[], id: Comment['id']): boolean {
   return items.some(
     item => String(item.id) === String(id) || containsComment(item.replies, id),
@@ -327,14 +496,20 @@ function containsComment(items: Comment[], id: Comment['id']): boolean {
 }
 
 const styles = StyleSheet.create({
-  section: { gap: space.sm, marginTop: space.md, paddingBottom: space.lg },
+  // An 8-pt grey band sets the comments apart from the article, edge to edge.
+  section: {
+    gap: space.sm,
+    marginTop: space.xs,
+    marginHorizontal: -spacing.gutter,
+    paddingHorizontal: spacing.gutter,
+    paddingTop: 14,
+    paddingBottom: space.lg,
+    borderTopWidth: 8,
+    borderTopColor: ev.highlight,
+  },
+  heading: { fontSize: 17, lineHeight: 22, fontWeight: '700', color: ev.ink },
   headerRow: { gap: space.xxs },
   titleRow: { flexDirection: 'row', alignItems: 'baseline', gap: space.xs },
-  titleCount: {
-    ...StyleSheet.flatten(text.headline),
-    fontWeight: '400',
-    color: ev.muted,
-  },
   guest: {
     minHeight: 44,
     flexDirection: 'row',
@@ -364,4 +539,27 @@ const styles = StyleSheet.create({
     backgroundColor: ev.neutralBg,
   },
   infoText: { ...StyleSheet.flatten(text.body), flex: 1, color: ev.muted },
+  dock: {
+    paddingTop: 8,
+    paddingHorizontal: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: ev.hairline,
+    backgroundColor: ev.surface,
+  },
+  dockPill: {
+    minHeight: 40,
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    justifyContent: 'center',
+    backgroundColor: ev.highlight,
+  },
+  dockPlaceholder: { fontSize: 15, color: ev.soft },
+  dockLocked: {
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    paddingHorizontal: 4,
+  },
+  dockLockedText: { fontSize: 15, lineHeight: 20, color: ev.muted },
 });

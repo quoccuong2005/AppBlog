@@ -23,16 +23,14 @@ import {
   Button,
   Content,
   Field,
-  Icon,
   Notice,
   Screen,
 } from '../../components/ui';
 import { useSubmission } from '../../hooks/useSubmission';
 import type { RootStackParams } from '../../navigation/types';
 import { FadeIn } from '../../design/Motion';
-import { PageHeader } from '../../design/PageHeader';
-import { HEADING_FONT_SCALE } from '../../design/tokens';
-import { colors, type } from '../../theme';
+import { HEADING_FONT_SCALE, space } from '../../design/tokens';
+import { colors } from '../../theme';
 
 export function UserProfileScreen() {
   const navigation =
@@ -45,8 +43,9 @@ export function UserProfileScreen() {
   }
 
   return (
-    <Screen grouped>
+    <Screen>
       <Content
+        contentContainerStyle={styles.profileContent}
         refreshControl={
           <RefreshControl
             refreshing={refresh.busy}
@@ -60,67 +59,76 @@ export function UserProfileScreen() {
           />
         }
       >
-        <PageHeader title="Cá nhân" />
         {refresh.error && <Notice message={refresh.error} />}
         <FadeIn style={styles.identity}>
           <View style={styles.identityTop}>
-            <Avatar name={user.name} uri={user.avatar} size={60} />
             <View style={styles.identityText}>
               <Text
+                accessibilityRole="header"
                 maxFontSizeMultiplier={HEADING_FONT_SCALE}
                 style={styles.identityName}
               >
                 {user.name}
               </Text>
-              <Text style={type.muted}>{user.email}</Text>
               <Text style={styles.role}>
                 {user.role === 'admin' ? 'Quản trị viên' : 'Thành viên'}
               </Text>
+              <Text style={styles.email} numberOfLines={1}>
+                {user.email}
+              </Text>
             </View>
+            <Avatar name={user.name} uri={user.avatar} size={72} />
           </View>
-          {!!user.bio && <Text style={styles.identityBio}>{user.bio}</Text>}
-        </FadeIn>
-        {user.role === 'admin' && (
-          <MenuGroup title="Blog">
-            <MenuRow
-              title="Xem blog như người đọc"
-              detail="Trang chủ, chuyên mục và tìm kiếm"
-              icon="book-open"
-              onPress={() => navigation.navigate('ReaderHome')}
-            />
-          </MenuGroup>
-        )}
-        {/* Admin accounts have no user content screens (no posting tab). */}
-        {user.role !== 'admin' && (
-          <MenuGroup title="Nội dung của bạn">
-            <MenuRow
-              title="Bài viết của tôi"
-              detail="Theo dõi trạng thái duyệt và chỉnh sửa"
-              icon="file-text"
-              onPress={() => navigation.navigate('MyPosts')}
-            />
-            <MenuRow
-              title="Bài viết đã thích"
-              detail="Xem lại các bài viết yêu thích"
-              icon="heart"
-              onPress={() => navigation.navigate('LikedPosts')}
-            />
-          </MenuGroup>
-        )}
-        <MenuGroup title="Tài khoản">
-          <MenuRow
-            title="Sửa hồ sơ"
-            detail="Tên, ảnh đại diện, giới thiệu"
-            icon="edit-3"
+          <Text style={[styles.identityBio, !user.bio && styles.bioEmpty]}>
+            {user.bio || 'Chưa có giới thiệu'}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Sửa hồ sơ"
             onPress={() => navigation.navigate('EditProfile')}
-          />
-          <MenuRow
-            title="Đổi mật khẩu"
-            icon="lock"
-            onPress={() => navigation.navigate('ChangePassword')}
-          />
-        </MenuGroup>
-        <SignOutButton />
+            style={({ pressed }) => [
+              styles.editButton,
+              pressed && styles.editPressed,
+            ]}
+          >
+            <Text style={styles.editLabel}>Sửa hồ sơ</Text>
+          </Pressable>
+        </FadeIn>
+        <View>
+          {user.role === 'admin' && (
+            <MenuGroup title="Blog">
+              <MenuRow
+                title="Xem blog như người đọc"
+                detail="Trang chủ, chuyên mục và tìm kiếm"
+                icon="book-open"
+                onPress={() => navigation.navigate('ReaderHome')}
+              />
+            </MenuGroup>
+          )}
+          {/* Admin accounts have no user content screens (no posting tab). */}
+          {user.role !== 'admin' && (
+            <MenuGroup title="Nội dung của bạn">
+              <MenuRow
+                title="Bài viết của tôi"
+                icon="file-text"
+                onPress={() => navigation.navigate('MyPosts')}
+              />
+              <MenuRow
+                title="Bài viết đã thích"
+                icon="heart"
+                onPress={() => navigation.navigate('LikedPosts')}
+              />
+            </MenuGroup>
+          )}
+          <MenuGroup title="Tài khoản">
+            <MenuRow
+              title="Đổi mật khẩu"
+              icon="lock"
+              onPress={() => navigation.navigate('ChangePassword')}
+            />
+          </MenuGroup>
+          <SignOutButton />
+        </View>
       </Content>
     </Screen>
   );
@@ -182,51 +190,74 @@ export function EditProfileScreen({
     });
   }
 
+  const busy = picker.busy || save.busy;
   return (
-    <Screen title="Sửa hồ sơ" back={navigation.goBack} bottom>
+    <Screen grouped bottom>
+      {/* Sheet-style bar: Hủy, the title, and Xong to save. */}
+      <View style={styles.sheetBar}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Hủy"
+          disabled={save.busy}
+          onPress={navigation.goBack}
+          hitSlop={8}
+          style={({ pressed }) => [styles.barSide, pressed && styles.dim]}
+        >
+          <Text style={styles.barAction}>Hủy</Text>
+        </Pressable>
+        <Text
+          accessibilityRole="header"
+          maxFontSizeMultiplier={HEADING_FONT_SCALE}
+          style={styles.barTitle}
+        >
+          Sửa hồ sơ
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Lưu hồ sơ"
+          accessibilityState={{ busy: save.busy, disabled: busy }}
+          disabled={busy}
+          onPress={saveProfile}
+          hitSlop={8}
+          style={({ pressed }) => [
+            styles.barSide,
+            styles.barSideEnd,
+            (pressed || busy) && styles.dim,
+          ]}
+        >
+          {save.busy ? (
+            <ActivityIndicator size="small" color={colors.ink} />
+          ) : (
+            <Text style={[styles.barAction, styles.barDone]}>Xong</Text>
+          )}
+        </Pressable>
+      </View>
       <Content keyboard contentContainerStyle={styles.editContent}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Chọn ảnh đại diện"
           accessibilityHint="Mở thư viện ảnh"
-          accessibilityState={{
-            busy: picker.busy,
-            disabled: picker.busy || save.busy,
-          }}
-          disabled={picker.busy || save.busy}
+          accessibilityState={{ busy: picker.busy, disabled: busy }}
+          disabled={busy}
           onPress={chooseAvatar}
-          style={({ pressed }) => [
-            styles.avatarPanel,
-            pressed && styles.avatarPanelPressed,
-          ]}
+          style={({ pressed }) => [styles.avatarPanel, pressed && styles.dim]}
         >
-          <View style={styles.avatarControl}>
-            <View style={styles.editAvatarRing}>
-              <Avatar
-                name={name}
-                uri={newAvatar ?? state.user?.avatar}
-                size={100}
-              />
-            </View>
-            <View style={styles.cameraBadge}>
-              {picker.busy ? (
-                <ActivityIndicator size="small" color={colors.surface} />
-              ) : (
-                <Icon name="camera" size={20} color={colors.surface} />
-              )}
-            </View>
+          <Avatar name={name} uri={newAvatar ?? state.user?.avatar} size={88} />
+          <View style={styles.avatarAction}>
+            {picker.busy && (
+              <ActivityIndicator size="small" color={colors.ink} />
+            )}
+            <Text style={styles.avatarActionText}>Đổi ảnh đại diện</Text>
           </View>
-          <Text style={type.title}>Ảnh đại diện</Text>
-          <Text style={type.muted}>
-            {newAvatar ? 'Ảnh mới chưa lưu' : 'Chọn ảnh từ thư viện'}
-          </Text>
+          {newAvatar ? (
+            <Text style={styles.avatarNote}>Ảnh mới chưa lưu</Text>
+          ) : null}
         </Pressable>
         {picker.error && <Notice message={picker.error} />}
 
-        <View style={styles.editForm}>
+        <View style={styles.formCard}>
           <Field
             label="Tên hiển thị"
-            icon="user"
             value={name}
             onChangeText={setName}
             editable={!save.busy}
@@ -241,17 +272,7 @@ export function EditProfileScreen({
             editable={!save.busy}
           />
         </View>
-
-        <View style={styles.profileActions}>
-          {save.error && <Notice message={save.error} />}
-          <Button
-            label="Lưu hồ sơ"
-            icon="check"
-            busy={save.busy}
-            disabled={picker.busy}
-            onPress={saveProfile}
-          />
-        </View>
+        {save.error && <Notice message={save.error} />}
       </Content>
     </Screen>
   );
@@ -267,34 +288,33 @@ export function ChangePasswordScreen({
   const save = useSubmission();
 
   return (
-    <Screen title="Đổi mật khẩu" back={navigation.goBack} bottom>
-      <Content keyboard>
-        <Field
-          label="Mật khẩu hiện tại"
-          icon="lock"
-          password
-          autoComplete="current-password"
-          value={current}
-          onChangeText={setCurrent}
-          editable={!save.busy}
-        />
-        <Field
-          label="Mật khẩu mới"
-          icon="lock"
-          password
-          autoComplete="new-password"
-          value={password}
-          onChangeText={setPassword}
-          editable={!save.busy}
-        />
-        <Field
-          label="Nhập lại mật khẩu mới"
-          icon="lock"
-          password
-          value={confirmation}
-          onChangeText={setConfirmation}
-          editable={!save.busy}
-        />
+    <Screen title="Đổi mật khẩu" back={navigation.goBack} bottom grouped>
+      <Content keyboard contentContainerStyle={styles.passwordContent}>
+        <View style={styles.formCard}>
+          <Field
+            label="Mật khẩu hiện tại"
+            password
+            autoComplete="current-password"
+            value={current}
+            onChangeText={setCurrent}
+            editable={!save.busy}
+          />
+          <Field
+            label="Mật khẩu mới"
+            password
+            autoComplete="new-password"
+            value={password}
+            onChangeText={setPassword}
+            editable={!save.busy}
+          />
+          <Field
+            label="Nhập lại mật khẩu mới"
+            password
+            value={confirmation}
+            onChangeText={setConfirmation}
+            editable={!save.busy}
+          />
+        </View>
         {save.error ? (
           <Notice message={save.error} />
         ) : (
@@ -325,57 +345,74 @@ export function ChangePasswordScreen({
 }
 
 const styles = StyleSheet.create({
-  identity: {
-    gap: 12,
+  profileContent: { paddingTop: space.lg, gap: space.md },
+  // Threads-style identity: name and role left, avatar right.
+  identity: { gap: 14 },
+  identityTop: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  identityText: { flex: 1, gap: 1 },
+  identityName: {
+    fontSize: 26,
+    lineHeight: 31,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+    color: colors.ink,
+  },
+  role: {
+    fontSize: 15,
+    lineHeight: 20,
+    color: colors.muted,
+    marginTop: 2,
+  },
+  email: { fontSize: 13, lineHeight: 18, color: colors.muted, marginTop: 2 },
+  identityBio: { fontSize: 16, lineHeight: 22, color: colors.ink },
+  bioEmpty: { color: '#8E8E93' },
+  editButton: {
+    minHeight: 38,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#D1D1D6',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  editPressed: { backgroundColor: '#F2F2F7' },
+  editLabel: { fontSize: 15, fontWeight: '700', color: colors.ink },
+  sheetBar: {
+    minHeight: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    backgroundColor: colors.surface,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#E5E5EA',
+  },
+  barSide: { width: 80, minHeight: 44, justifyContent: 'center' },
+  barSideEnd: { alignItems: 'flex-end' },
+  barTitle: {
+    flex: 1,
+    textAlign: 'center',
+    fontSize: 17,
+    fontWeight: '700',
+    color: colors.ink,
+  },
+  barAction: { fontSize: 17, color: colors.ink },
+  barDone: { fontWeight: '700' },
+  dim: { opacity: 0.5 },
+  editContent: { flexGrow: 1, paddingTop: space.lg, gap: 20 },
+  avatarPanel: { alignItems: 'center', gap: 10 },
+  avatarAction: {
+    minHeight: 32,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  avatarActionText: { fontSize: 15, fontWeight: '700', color: colors.ink },
+  avatarNote: { fontSize: 13, color: colors.muted, marginTop: -6 },
+  // White card of fields on the grouped background.
+  formCard: {
+    gap: 16,
     padding: 16,
     borderRadius: 12,
     backgroundColor: colors.surface,
   },
-  identityTop: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  identityText: { flex: 1, gap: 1 },
-  identityName: {
-    fontSize: 20,
-    lineHeight: 25,
-    fontWeight: '600',
-    color: colors.ink,
-  },
-  role: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: '600',
-    color: colors.accent,
-    marginTop: 2,
-  },
-  identityBio: { ...StyleSheet.flatten(type.muted), color: colors.ink },
-  editContent: { flexGrow: 1, gap: 16 },
-  avatarPanel: {
-    alignItems: 'center',
-    paddingVertical: 21,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    backgroundColor: colors.grouped,
-    gap: 4,
-  },
-  avatarPanelPressed: { backgroundColor: '#E5E5EA' },
-  avatarControl: { marginBottom: 8 },
-  editAvatarRing: {
-    padding: 5,
-    borderRadius: 55,
-    backgroundColor: colors.surface,
-  },
-  cameraBadge: {
-    position: 'absolute',
-    right: -4,
-    bottom: -1,
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    borderWidth: 3,
-    borderColor: colors.grouped,
-    backgroundColor: colors.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  editForm: { gap: 20 },
-  profileActions: { marginTop: 'auto', gap: 12, paddingTop: 4 },
+  passwordContent: { paddingTop: space.lg, gap: 16 },
 });
