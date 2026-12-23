@@ -56,6 +56,9 @@ export function LoginScreen({ navigation, route }: Props<'Login'>) {
   const [password, setPassword] = useState('');
   const [needsVerification, setNeedsVerification] = useState(false);
   const prefilledEmail = route.params?.email;
+  // Opened from the app as a guest: the sheet can close without signing in.
+  const root = navigation.getParent();
+  const close = root?.canGoBack() ? () => root.goBack() : undefined;
 
   useEffect(() => {
     if (prefilledEmail) {
@@ -81,7 +84,12 @@ export function LoginScreen({ navigation, route }: Props<'Login'>) {
   }
 
   return (
-    <AuthFrame cover title="Đăng nhập" detail="Dùng tài khoản Blog của bạn.">
+    <AuthFrame
+      cover
+      title="Đăng nhập"
+      detail={route.params?.reason ?? 'Dùng tài khoản Blog của bạn.'}
+      onClose={close}
+    >
       <View style={styles.form}>
         <EmailField
           value={email}
@@ -407,22 +415,26 @@ export function ResetPasswordScreen({ navigation }: Props<'ResetPassword'>) {
 }
 
 const styles = StyleSheet.create({
-  form: { gap: 13 },
+  form: { gap: 16 },
   forgot: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
-    marginTop: -8,
-    marginBottom: -5,
+    marginTop: -10,
+    marginBottom: -6,
   },
   footer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    columnGap: 6,
     justifyContent: 'center',
     alignItems: 'center',
-    borderTopColor: colors.line,
-    borderTopWidth: 1,
-    paddingTop: 5,
+    paddingTop: 4,
   },
-  code: { ...type.mono, letterSpacing: 8, fontSize: 20 },
+  code: {
+    ...type.mono,
+    color: colors.ink,
+    letterSpacing: 10,
+    fontSize: 22,
+    lineHeight: 28,
+  },
 });

@@ -14,7 +14,7 @@ import { errorMessage } from '../../api/client';
 import type { FeedPost, PostStatus } from '../../api/feed.models';
 import { useAuth } from '../../auth/AuthContext';
 import { FeedFooter } from '../../components/feed/FeedFooter';
-import { PostImage } from '../../components/feed/PostImage';
+import { isImageUrl, PostImage } from '../../components/feed/PostImage';
 import { ReasonSheet } from '../../components/feed/ReasonSheet';
 import {
   SegmentedTabs,
@@ -23,10 +23,9 @@ import {
 import { LoadingRows } from '../../components/LoadingRows';
 import {
   EmptyState,
-  Field,
   Icon,
   Notice,
-  Screen,
+  ScreenBody,
   shared,
   TextButton,
   type IconName,
@@ -34,8 +33,14 @@ import {
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useFeedList } from '../../hooks/useFeedList';
 import { invalidateFeed, useReloadOnFeedChange } from '../../hooks/useFeedSync';
-import type { AdminFeedProps } from '../../navigation/feedTypes';
-import { colors, type } from '../../theme';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { RootStackParams } from '../../navigation/types';
+import type { EmbeddedModerationProps } from './moderationTypes';
+import { StatusBadge, type BadgeTone } from '../../design/Badge';
+import { SearchBar } from '../../design/SearchBar';
+import { ev, radius, space, text } from '../../design/tokens';
+import { colors } from '../../theme';
 import { STATUS_LABEL, timeAgo } from '../../utils/postFormat';
 
 const STATUS_TABS: SegmentOption<PostStatus>[] = [
@@ -53,16 +58,19 @@ const REJECT_PRESETS = [
   'Vi phạm tiêu chuẩn cộng đồng',
 ];
 
-const STATUS_TONE: Record<PostStatus, { color: string; background: string }> = {
-  pending: { color: colors.amber, background: colors.amberBg },
-  approved: { color: colors.success, background: colors.successBg },
-  rejected: { color: colors.danger, background: colors.dangerBg },
-  hidden: { color: colors.muted, background: colors.line },
+const STATUS_META: Record<PostStatus, { tone: BadgeTone; icon: IconName }> = {
+  pending: { tone: 'warning', icon: 'clock' },
+  approved: { tone: 'success', icon: 'check-circle' },
+  rejected: { tone: 'danger', icon: 'x-circle' },
+  hidden: { tone: 'neutral', icon: 'eye-off' },
 };
 
 export function AdminPostApprovalScreen({
-  navigation,
-}: AdminFeedProps<'AdminPostApproval'>) {
+  embedded = false,
+  onChanged,
+}: EmbeddedModerationProps) {
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParams>>();
   const { state } = useAuth();
   const isAdmin = state.user?.role === 'admin';
   const [status, setStatus] = useState<PostStatus>('pending');
@@ -90,6 +98,7 @@ export function AdminPostApprovalScreen({
     list.removeItem(id);
     invalidateFeed();
     markFeedSeen();
+    onChanged?.();
   };
 
   const withBusy = async (id: number, task: () => Promise<unknown>) => {
@@ -128,34 +137,31 @@ export function AdminPostApprovalScreen({
 
   if (!isAdmin) {
     return (
-      <Screen title="Kiểm duyệt bài viết" back={navigation.goBack} bottom>
+      <ScreenBody embedded={embedded} title="Kiểm duyệt bài viết" bottom>
         <EmptyState
           icon="slash"
           title="Không có quyền truy cập"
           detail="Chỉ quản trị viên mới xem được trang này."
         />
-      </Screen>
+      </ScreenBody>
     );
   }
 
   return (
-    <Screen title="Kiểm duyệt bài viết" back={navigation.goBack} bottom>
+    <ScreenBody embedded={embedded} title="Kiểm duyệt bài viết" bottom>
       <FlatList
         data={list.items}
         style={shared.contentWidth}
-        contentContainerStyle={shared.list}
+        contentContainerStyle={[shared.list, styles.rows]}
         keyboardShouldPersistTaps="handled"
         keyExtractor={post => String(post.id)}
         ListHeaderComponent={
           <View style={styles.header}>
-            <Field
+            <SearchBar
               label="Tìm theo tiêu đề"
-              placeholder="Tiêu đề bài viết"
-              icon="search"
+              placeholder="Tìm theo tiêu đề bài viết"
               value={search}
               onChangeText={setSearch}
-              autoCapitalize="none"
-              autoCorrect={false}
             />
             <SegmentedTabs
               options={STATUS_TABS}
@@ -163,8 +169,8 @@ export function AdminPostApprovalScreen({
               onChange={setStatus}
             />
             {!list.loading && !list.error && (
-              <Text style={type.small}>
-                {list.total} bài viết · {STATUS_LABEL[status]}
+              <Text style={text.caption}>
+                {`${list.total} bài viết ${STATUS_LABEL[status].toLowerCase()}`}
               </Text>
             )}
           </View>
@@ -173,9 +179,13 @@ export function AdminPostApprovalScreen({
           list.loading ? (
             <LoadingRows />
           ) : list.error ? (
-            <View>
+            <View style={styles.errorBox}>
               <Notice message={list.error} />
-              <TextButton label="Thử lại" onPress={list.reload} />
+              <TextButton
+                label="Thử lại"
+                icon="refresh-cw"
+                onPress={list.reload}
+              />
             </View>
           ) : (
             <EmptyState
@@ -209,47 +219,50 @@ export function AdminPostApprovalScreen({
         }
         renderItem={({ item }) => {
           const busy = busyId === item.id;
-          const tone = item.status ? STATUS_TONE[item.status] : undefined;
+          const meta = item.status ? STATUS_META[item.status] : undefined;
           return (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Mở bài ${item.title}`}
               onPress={() => openPost(item)}
-              style={[shared.card, styles.card]}
+              style={({ pressed }) => [
+                styles.card,
+                pressed && styles.cardPressed,
+              ]}
             >
-              <View style={shared.row}>
-                <PostImage uri={item.thumbnail} style={styles.thumb} />
-                <View style={[shared.grow, styles.info]}>
-                  <Text style={type.title} numberOfLines={2}>
+              <View style={styles.topRow}>
+                <View style={styles.info}>
+                  <View style={styles.metaRow}>
+                    {item.status && meta && (
+                      <StatusBadge
+                        label={STATUS_LABEL[item.status]}
+                        tone={meta.tone}
+                        icon={meta.icon}
+                      />
+                    )}
+                    <Text style={styles.time}>{timeAgo(item.created_at)}</Text>
+                  </View>
+                  <Text style={styles.title} numberOfLines={3}>
                     {item.title}
                   </Text>
-                  <Text style={type.small} numberOfLines={1}>
-                    {item.author_name ?? 'Ẩn danh'} ·{' '}
-                    {item.category_name ?? 'Chưa phân loại'}
+                  <Text style={text.caption} numberOfLines={1}>
+                    {`${item.author_name ?? 'Ẩn danh'} trong ${
+                      item.category_name ?? 'Chưa phân loại'
+                    }`}
                   </Text>
-                  <View style={shared.row}>
-                    {item.status && tone && (
-                      <Text
-                        style={[
-                          styles.status,
-                          {
-                            color: tone.color,
-                            backgroundColor: tone.background,
-                          },
-                        ]}
-                      >
-                        {STATUS_LABEL[item.status]}
-                      </Text>
-                    )}
-                    <Text style={type.small}>{timeAgo(item.created_at)}</Text>
-                  </View>
                 </View>
+                {isImageUrl(item.thumbnail) && (
+                  <PostImage uri={item.thumbnail} style={styles.thumb} />
+                )}
               </View>
 
               {item.status === 'rejected' && item.reject_reason && (
-                <Text style={styles.reason}>
-                  Lý do từ chối: {item.reject_reason}
-                </Text>
+                <View style={styles.reasonBox}>
+                  <Icon name="alert-triangle" size={14} color={ev.danger} />
+                  <Text style={styles.reason}>
+                    Lý do từ chối: {item.reject_reason}
+                  </Text>
+                </View>
               )}
 
               <View style={styles.actions}>
@@ -321,7 +334,7 @@ export function AdminPostApprovalScreen({
         onCancel={() => setRejecting(null)}
         onSubmit={onReject}
       />
-    </Screen>
+    </ScreenBody>
   );
 }
 
@@ -332,7 +345,7 @@ const TONES: Record<Tone, { color: string; background: string }> = {
   danger: { color: colors.danger, background: colors.dangerBg },
   warning: { color: colors.amber, background: colors.amberBg },
   accent: { color: colors.accentDark, background: colors.lavender },
-  neutral: { color: colors.muted, background: colors.background },
+  neutral: { color: colors.muted, background: ev.neutralBg },
 };
 
 function Action({
@@ -366,34 +379,45 @@ function Action({
       ]}
     >
       <Icon name={icon} size={16} color={color} />
-      {!compact && <Text style={[type.label, { color }]}>{label}</Text>}
+      {!compact && <Text style={[text.label, { color }]}>{label}</Text>}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  header: { gap: 12, paddingBottom: 6 },
-  card: { gap: 12 },
-  thumb: { width: 72, height: 72, borderRadius: 14 },
-  info: { gap: 4 },
-  status: {
-    fontSize: 11,
-    fontWeight: '800',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 8,
-    overflow: 'hidden',
+  rows: { gap: 0 },
+  header: { gap: space.sm, paddingTop: space.xs, paddingBottom: space.xxs },
+  errorBox: { gap: space.xxs },
+  card: {
+    gap: space.sm,
+    paddingVertical: space.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#D1D1D6',
   },
-  reason: { color: colors.danger, fontSize: 13, fontStyle: 'italic' },
-  actions: { flexDirection: 'row', gap: 8 },
+  cardPressed: { opacity: 0.6 },
+  topRow: { flexDirection: 'row', gap: space.sm },
+  thumb: { width: 72, height: 72, borderRadius: radius.md },
+  info: { flex: 1, gap: 6 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  time: { ...StyleSheet.flatten(text.caption), color: ev.soft },
+  title: { ...StyleSheet.flatten(text.title) },
+  reasonBox: {
+    flexDirection: 'row',
+    gap: space.xs,
+    padding: space.sm,
+    borderRadius: radius.md,
+    backgroundColor: ev.dangerBg,
+  },
+  reason: { flex: 1, color: ev.danger, fontSize: 14, lineHeight: 20 },
+  actions: { flexDirection: 'row', gap: space.xs },
   action: {
-    minHeight: 42,
-    borderRadius: 13,
+    minHeight: 40,
+    borderRadius: 10,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
   },
-  compact: { width: 46 },
+  compact: { width: 48 },
   dim: { opacity: 0.6 },
 });

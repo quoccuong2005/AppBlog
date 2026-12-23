@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   FlatList,
   Image,
-  Pressable,
   RefreshControl,
   StyleSheet,
   Text,
@@ -14,29 +13,41 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { categoryApi } from '../api/category.api';
 import type { MyPostStatus, Post } from '../api/content.models';
 import { postApi } from '../api/post.api';
-import { Button, EmptyState, Icon, Notice, Screen, shared } from '../components/ui';
+import {
+  Button,
+  EmptyState,
+  Icon,
+  Notice,
+  Screen,
+  shared,
+  type IconName,
+} from '../components/ui';
+import { StatusBadge, type BadgeTone } from '../design/Badge';
+import { FilterChips, type FilterOption } from '../design/FilterChips';
+import { ListSkeleton } from '../design/Skeleton';
+import { ev, radius, space, text } from '../design/tokens';
 import { usePagedList } from '../hooks/usePagedList';
 import type { RootStackParams } from '../navigation/types';
-import { colors, spacing, type } from '../theme';
+import { colors, spacing } from '../theme';
 
 type FilterValue = '' | MyPostStatus;
 
-const FILTERS: { value: FilterValue; label: string }[] = [
-  { value: '', label: 'Tất cả' },
-  { value: 'pending', label: 'Chờ duyệt' },
-  { value: 'approved', label: 'Đã duyệt' },
-  { value: 'rejected', label: 'Bị từ chối' },
-  { value: 'hidden', label: 'Đã ẩn' },
+const FILTERS: FilterOption<FilterValue>[] = [
+  { key: '', label: 'Tất cả' },
+  { key: 'pending', label: 'Chờ duyệt' },
+  { key: 'approved', label: 'Đã duyệt' },
+  { key: 'rejected', label: 'Bị từ chối' },
+  { key: 'hidden', label: 'Đã ẩn' },
 ];
 
 const STATUS_META: Record<
   Post['status'],
-  { label: string; color: string; bg: string }
+  { label: string; tone: BadgeTone; icon: IconName }
 > = {
-  pending: { label: 'Chờ duyệt', color: colors.amber, bg: colors.amberBg },
-  approved: { label: 'Đã duyệt', color: colors.success, bg: colors.successBg },
-  rejected: { label: 'Bị từ chối', color: colors.danger, bg: colors.dangerBg },
-  hidden: { label: 'Đã ẩn', color: colors.muted, bg: colors.line },
+  pending: { label: 'Chờ duyệt', tone: 'warning', icon: 'clock' },
+  approved: { label: 'Đã duyệt', tone: 'success', icon: 'check-circle' },
+  rejected: { label: 'Bị từ chối', tone: 'danger', icon: 'x-circle' },
+  hidden: { label: 'Đã ẩn', tone: 'neutral', icon: 'eye-off' },
 };
 
 function formatDate(iso: string) {
@@ -51,7 +62,9 @@ export function MyPostsScreen() {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParams>>();
   const [filter, setFilter] = useState<FilterValue>('');
-  const [categoryNames, setCategoryNames] = useState<Record<number, string>>({});
+  const [categoryNames, setCategoryNames] = useState<Record<number, string>>(
+    {},
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -106,39 +119,37 @@ export function MyPostsScreen() {
       Boolean(item.updated_at) && item.updated_at !== item.created_at;
 
     return (
-      <View style={[shared.card, styles.card]}>
+      <View style={styles.card}>
         <View style={styles.topRow}>
+          <View style={styles.metaCol}>
+            <StatusBadge label={meta.label} tone={meta.tone} icon={meta.icon} />
+            <Text style={styles.title} numberOfLines={3}>
+              {item.title}
+            </Text>
+            {categoryName && (
+              <Text style={styles.category}>{`Danh mục: ${categoryName}`}</Text>
+            )}
+          </View>
           {item.thumbnail ? (
             <Image
               source={{ uri: item.thumbnail }}
               style={styles.thumb}
               accessibilityLabel={`Ảnh bìa ${item.title}`}
             />
-          ) : (
-            <View style={[styles.thumb, styles.thumbPlaceholder]}>
-              <Icon name="image" size={22} color={colors.muted} />
-            </View>
-          )}
-          <View style={styles.metaCol}>
-            <View style={[styles.badge, { backgroundColor: meta.bg }]}>
-              <Text style={[styles.badgeText, { color: meta.color }]}>
-                {meta.label}
-              </Text>
-            </View>
-            <Text style={type.title} numberOfLines={2}>
-              {item.title}
-            </Text>
-            {categoryName && (
-              <Text style={type.small}>{`Danh mục: ${categoryName}`}</Text>
-            )}
-          </View>
+          ) : null}
         </View>
         <View style={styles.dateRow}>
-          <Text style={type.small}>Tạo: {formatDate(item.created_at)}</Text>
+          <View style={styles.dateItem}>
+            <Icon name="calendar" size={13} color={ev.soft} />
+            <Text style={styles.date}>Tạo: {formatDate(item.created_at)}</Text>
+          </View>
           {showUpdated && item.updated_at && (
-            <Text style={type.small}>
-              Cập nhật: {formatDate(item.updated_at)}
-            </Text>
+            <View style={styles.dateItem}>
+              <Icon name="refresh-cw" size={13} color={ev.soft} />
+              <Text style={styles.date}>
+                Cập nhật: {formatDate(item.updated_at)}
+              </Text>
+            </View>
           )}
         </View>
         {item.status === 'rejected' && item.reject_reason && (
@@ -159,32 +170,20 @@ export function MyPostsScreen() {
   return (
     <Screen title="Bài viết của tôi" back={navigation.goBack} bottom>
       <View style={styles.filterWrap}>
-        <View style={styles.filters} accessibilityLabel="Bộ lọc trạng thái">
-          {FILTERS.map(option => {
-            const selected = filter === option.value;
-            return (
-              <Pressable
-                key={option.label}
-                accessibilityRole="button"
-                accessibilityLabel={`Lọc ${option.label}`}
-                accessibilityState={{ selected }}
-                onPress={() => setFilter(option.value)}
-                style={[styles.chip, selected && styles.chipSelected]}
-              >
-                <Text
-                  style={[styles.chipText, selected && styles.chipTextSelected]}
-                >
-                  {option.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        <FilterChips
+          options={FILTERS}
+          value={filter}
+          onChange={setFilter}
+          accessibilityLabel="Bộ lọc trạng thái"
+          itemLabelPrefix="Lọc"
+          bleed={spacing.gutter}
+        />
       </View>
       <FlatList
         data={list.items}
         keyExtractor={item => String(item.id)}
         renderItem={renderPost}
+        style={shared.contentWidth}
         contentContainerStyle={styles.listContent}
         onEndReached={list.loadMore}
         onEndReachedThreshold={0.4}
@@ -212,22 +211,33 @@ export function MyPostsScreen() {
         }
         ListEmptyComponent={
           list.mode === 'loading' ? (
-            <View style={styles.center}>
-              <ActivityIndicator
-                accessibilityLabel="Đang tải bài viết"
-                color={colors.accent}
-              />
-            </View>
+            <ListSkeleton variant="post" count={4} label="Đang tải bài viết" />
           ) : list.error ? (
             <View style={styles.center}>
               <Notice message={list.error} />
-              <Button label="Thử lại" variant="secondary" onPress={list.retry} />
+              <Button
+                label="Thử lại"
+                variant="secondary"
+                onPress={list.retry}
+              />
             </View>
           ) : (
             <EmptyState
               icon="file-text"
               title="Chưa có bài viết"
               detail="Các bài viết bạn tạo sẽ xuất hiện tại đây."
+              action={
+                filter === '' ? (
+                  <Button
+                    label="Viết bài đầu tiên"
+                    icon="edit-3"
+                    variant="secondary"
+                    onPress={() =>
+                      navigation.navigate('Main', { screen: 'Create' })
+                    }
+                  />
+                ) : undefined
+              }
             />
           )
         }
@@ -259,91 +269,40 @@ export function MyPostsScreen() {
 const styles = StyleSheet.create({
   filterWrap: {
     paddingHorizontal: spacing.gutter,
-    paddingBottom: 12,
-  },
-  filters: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  chip: {
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.surface,
-    borderRadius: 20,
-    paddingHorizontal: 13,
-    paddingVertical: 8,
-  },
-  chipSelected: {
-    borderColor: colors.accent,
-    backgroundColor: colors.lavender,
-  },
-  chipText: {
-    color: colors.muted,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  chipTextSelected: {
-    color: colors.accentDark,
+    paddingBottom: space.xs,
   },
   listContent: {
     paddingHorizontal: spacing.gutter,
-    paddingBottom: 32,
-    gap: 14,
+    paddingTop: space.xs,
+    paddingBottom: space.xxl,
     flexGrow: 1,
   },
   card: {
-    gap: 12,
-    borderColor: colors.line,
+    gap: space.sm,
+    paddingVertical: space.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#D1D1D6',
   },
-  topRow: {
-    flexDirection: 'row',
-    gap: 12,
-  },
+  topRow: { flexDirection: 'row', gap: space.sm },
   thumb: {
-    width: 76,
-    height: 76,
-    borderRadius: 14,
-    backgroundColor: colors.violetWash,
+    width: 72,
+    height: 72,
+    borderRadius: radius.md,
+    backgroundColor: ev.neutralBg,
   },
-  thumbPlaceholder: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  metaCol: {
-    flex: 1,
-    gap: 5,
-  },
-  badge: {
-    alignSelf: 'flex-start',
-    borderRadius: 10,
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-  },
-  badgeText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
+  metaCol: { flex: 1, gap: 6 },
+  title: { ...StyleSheet.flatten(text.title) },
+  category: { ...StyleSheet.flatten(text.caption) },
   dateRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 12,
+    flexWrap: 'wrap',
+    columnGap: space.md,
+    rowGap: 4,
   },
-  center: {
-    paddingVertical: 32,
-    gap: 12,
-  },
-  footer: {
-    paddingVertical: 16,
-  },
-  headerError: {
-    paddingBottom: 12,
-    gap: 10,
-  },
-  footerError: {
-    paddingVertical: 12,
-    gap: 10,
-  },
+  dateItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  date: { ...StyleSheet.flatten(text.caption), color: ev.soft },
+  center: { paddingVertical: space.xxl, gap: space.sm },
+  footer: { paddingVertical: space.md },
+  headerError: { paddingBottom: space.sm, gap: 10 },
+  footerError: { paddingVertical: space.sm, gap: 10 },
 });

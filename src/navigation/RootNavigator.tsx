@@ -1,14 +1,7 @@
-import React from 'react';
+import React, { useMemo, type ComponentType } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
-import {
-  DefaultTheme,
-  NavigationContainer,
-  type RouteProp,
-} from '@react-navigation/native';
-import {
-  createBottomTabNavigator,
-  type BottomTabNavigationOptions,
-} from '@react-navigation/bottom-tabs';
+import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useAuth } from '../auth/AuthContext';
 import { useUnreadNotifications } from '../hooks/useUnreadNotifications';
@@ -16,11 +9,16 @@ import {
   Brand,
   Button,
   EmptyState,
-  Icon,
   Screen,
   TextButton,
   type IconName,
 } from '../components/ui';
+import {
+  SignInPrompt,
+  type SignInPromptCopy,
+} from '../components/SignInPrompt';
+import { useReducedMotion } from '../design/useReducedMotion';
+import { tabScreenOptions } from './tabOptions';
 import {
   ForgotPasswordScreen,
   LoginScreen,
@@ -67,11 +65,16 @@ const navigationTheme = {
 const stackOptions = {
   headerShown: false,
   contentStyle: { backgroundColor: colors.background },
+  // iOS push with swipe-back from anywhere on the screen, not just the edge.
+  animation: 'default' as const,
+  gestureEnabled: true,
+  fullScreenGestureEnabled: true,
+  statusBarStyle: 'dark' as const,
 };
 const tabIcons: Record<keyof MainTabParams, IconName> = {
   Home: 'home',
   Categories: 'grid',
-  Create: 'plus',
+  Create: 'plus-square',
   Notifications: 'bell',
   Profile: 'user',
 };
@@ -88,42 +91,52 @@ function AuthNavigator() {
   );
 }
 
-function tabScreenOptions({
-  route,
-}: {
-  route: RouteProp<MainTabParams>;
-}): BottomTabNavigationOptions {
-  return {
-    headerShown: false,
-    tabBarActiveTintColor: colors.accentDark,
-    tabBarInactiveTintColor: colors.muted,
-    tabBarHideOnKeyboard: true,
-    tabBarStyle: styles.tabBar,
-    tabBarLabelStyle: styles.tabLabel,
-    tabBarIcon: ({ color, focused }) => (
-      <View
-        style={[
-          styles.tabIcon,
-          focused && styles.tabIconActive,
-          route.name === 'Create' && styles.createIcon,
-        ]}
-      >
-        <Icon
-          name={tabIcons[route.name]}
-          size={route.name === 'Create' ? 22 : 19}
-          color={route.name === 'Create' ? colors.surface : color}
-        />
-      </View>
-    ),
+/** A tab that needs an account: guests see a sign-in prompt instead. */
+function signedInOnly(Component: ComponentType, prompt: SignInPromptCopy) {
+  return function SignedInOnly() {
+    const { state } = useAuth();
+    return state.status === 'signedIn' ? (
+      <Component />
+    ) : (
+      <SignInPrompt {...prompt} />
+    );
   };
 }
 
+const CreateTab = signedInOnly(CreatePostScreen, {
+  title: 'Viết bài',
+  icon: 'edit-3',
+  heading: 'Đăng nhập để viết bài',
+  detail:
+    'Bài viết được lưu vào tài khoản của bạn và gửi cho quản trị viên duyệt.',
+});
+const ProfileTab = signedInOnly(UserProfileScreen, {
+  title: 'Cá nhân',
+  icon: 'user',
+  heading: 'Bạn đang xem với tư cách khách',
+  detail:
+    'Đăng nhập để thích bài viết, bình luận, viết bài và theo dõi bài của bạn.',
+});
+const NOTIFICATIONS_PROMPT: SignInPromptCopy = {
+  title: 'Thông báo',
+  icon: 'bell',
+  heading: 'Đăng nhập để nhận thông báo',
+  detail: 'Biết ngay khi bài của bạn được duyệt hoặc có người bình luận.',
+};
+
 function MainTabs() {
-  const { unread, refreshAfterRead } = useUnreadNotifications();
+  const { state } = useAuth();
+  const signedIn = state.status === 'signedIn';
+  const { unread, refreshAfterRead } = useUnreadNotifications(signedIn);
   const badge = unread > 99 ? '99+' : unread || undefined;
+  const reduced = useReducedMotion();
+  const screenOptions = useMemo(
+    () => tabScreenOptions<MainTabParams>(tabIcons, reduced),
+    [reduced],
+  );
 
   return (
-    <Tab.Navigator screenOptions={tabScreenOptions}>
+    <Tab.Navigator screenOptions={screenOptions}>
       <Tab.Screen
         name="Home"
         component={HomeFeedScreen}
@@ -136,7 +149,7 @@ function MainTabs() {
       />
       <Tab.Screen
         name="Create"
-        component={CreatePostScreen}
+        component={CreateTab}
         options={{ title: 'Viết bài' }}
       />
       <Tab.Screen
@@ -150,13 +163,17 @@ function MainTabs() {
             : undefined,
         }}
       >
-        {() => (
-          <NotificationsScreen unread={unread} onRead={refreshAfterRead} />
-        )}
+        {() =>
+          signedIn ? (
+            <NotificationsScreen unread={unread} onRead={refreshAfterRead} />
+          ) : (
+            <SignInPrompt {...NOTIFICATIONS_PROMPT} />
+          )
+        }
       </Tab.Screen>
       <Tab.Screen
         name="Profile"
-        component={UserProfileScreen}
+        component={ProfileTab}
         options={{ title: 'Cá nhân' }}
       />
     </Tab.Navigator>
@@ -181,7 +198,9 @@ export function RootNavigator() {
                 title="Không thể kiểm tra phiên đăng nhập"
                 icon="wifi-off"
                 detail={state.message}
-                action={<Button label="Thử lại" onPress={retry} />}
+                action={
+                  <Button label="Thử lại" icon="refresh-cw" onPress={retry} />
+                }
               />
               <TextButton
                 label="Đăng nhập lại"
@@ -201,28 +220,52 @@ export function RootNavigator() {
   return (
     <NavigationContainer theme={navigationTheme}>
       <Root.Navigator screenOptions={stackOptions}>
-        {state.status === 'signedIn' ? (
+        {state.status === 'signedIn' && state.user.role === 'admin' ? (
+          // Admin accounts only get the admin area (its own tab bar), plus the
+          // screens it opens: post review, profile and password.
           <>
-            <Root.Screen name="Main" component={MainTabs} />
+            <Root.Screen name="Admin" component={AdminNavigator} />
             <Root.Screen name="EditProfile" component={EditProfileScreen} />
+            <Root.Screen name="PostDetail" component={PostDetailScreen} />
             <Root.Screen name="AuthorProfile" component={AuthorProfileScreen} />
-            <Root.Screen name="EditPost" component={EditPostScreen} />
-            <Root.Screen name="MyPosts" component={MyPostsScreen} />
-            <Root.Screen name="LikedPosts" component={LikedPostsScreen} />
+            <Root.Screen name="CategoryPosts" component={CategoryPostsScreen} />
+            <Root.Screen name="ReaderHome" component={HomeFeedScreen} />
+            <Root.Screen name="Search" component={SearchScreen} />
             <Root.Screen
               name="ChangePassword"
               component={ChangePasswordScreen}
             />
+          </>
+        ) : (
+          // Readers and guests share the tabs and every reading screen.
+          // Screens that change account data exist only when signed in; a
+          // guest gets the sign-in sheet instead, which closes after sign-in.
+          <>
+            <Root.Screen name="Main" component={MainTabs} />
             {/* [TV2] */}
             <Root.Screen name="PostDetail" component={PostDetailScreen} />
             <Root.Screen name="CategoryPosts" component={CategoryPostsScreen} />
             <Root.Screen name="Search" component={SearchScreen} />
-            {state.user.role === 'admin' && (
-              <Root.Screen name="Admin" component={AdminNavigator} />
+            <Root.Screen name="AuthorProfile" component={AuthorProfileScreen} />
+            {state.status === 'signedIn' ? (
+              <>
+                <Root.Screen name="EditProfile" component={EditProfileScreen} />
+                <Root.Screen name="EditPost" component={EditPostScreen} />
+                <Root.Screen name="MyPosts" component={MyPostsScreen} />
+                <Root.Screen name="LikedPosts" component={LikedPostsScreen} />
+                <Root.Screen
+                  name="ChangePassword"
+                  component={ChangePasswordScreen}
+                />
+              </>
+            ) : (
+              <Root.Screen
+                name="Auth"
+                component={AuthNavigator}
+                options={{ presentation: 'modal' }}
+              />
             )}
           </>
-        ) : (
-          <Root.Screen name="Auth" component={AuthNavigator} />
         )}
       </Root.Navigator>
     </NavigationContainer>
@@ -237,20 +280,10 @@ const styles = StyleSheet.create({
     gap: 17,
     paddingHorizontal: 24,
   },
-  tabBar: {
-    borderTopColor: colors.line,
-    backgroundColor: colors.surface,
-    boxShadow: '0px -5px 24px rgba(39, 25, 60, 0.06)',
+  notificationBadge: {
+    backgroundColor: colors.danger,
+    color: colors.surface,
+    fontSize: 11,
+    fontWeight: '700',
   },
-  tabLabel: { fontSize: 10, fontWeight: '700', paddingTop: 3 },
-  notificationBadge: { backgroundColor: colors.danger, color: colors.surface },
-  tabIcon: {
-    width: 42,
-    height: 29,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabIconActive: { backgroundColor: colors.lavender },
-  createIcon: { width: 43, height: 30, backgroundColor: colors.accent },
 });

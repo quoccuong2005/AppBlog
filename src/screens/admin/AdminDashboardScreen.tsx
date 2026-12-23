@@ -1,53 +1,48 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { useFocusEffect } from '@react-navigation/native';
-import { RefreshControl, StyleSheet, Text, View } from 'react-native';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { adminUserApi, type AdminStats } from '../../api/adminUser.api';
-import { errorMessage } from '../../api/client';
-import { LoadingRows } from '../../components/LoadingRows';
-import { MenuRow } from '../../components/MenuRow';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import {
-  Content,
-  Icon,
-  Notice,
-  Screen,
-  shared,
-  TextButton,
-  type IconName,
-} from '../../components/ui';
-import type { AdminStackParams } from '../../navigation/types';
-import { colors, type } from '../../theme';
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { adminUserApi, type AdminStats } from '../../api/adminUser.api';
+import { categoryApi } from '../../api/category.api';
+import type { Category } from '../../api/content.models';
+import { CategoryDonut } from '../../components/admin/CategoryDonut';
+import { errorMessage } from '../../api/client';
+import { Content, Notice, Screen, TextButton } from '../../components/ui';
+import { SkeletonBlock, SkeletonGroup } from '../../design/Skeleton';
+import { ev, text } from '../../design/tokens';
+import type { AdminTabParams, ModerationSection } from '../../navigation/types';
+import { colors } from '../../theme';
 
-const metrics: {
-  key: Exclude<keyof AdminStats, 'users'>;
+const metrics: { key: keyof AdminStats; label: string; a11y: string }[] = [
+  { key: 'users', label: 'Người dùng', a11y: 'Tổng người dùng' },
+  { key: 'posts', label: 'Bài viết', a11y: 'Bài viết' },
+  { key: 'comments', label: 'Bình luận', a11y: 'Bình luận' },
+];
+/** Work waiting on a moderator: each tile opens its section of Kiểm duyệt. */
+const queues: {
+  key: 'pendingPosts' | 'pendingReports';
   label: string;
-  icon: IconName;
-  attention?: boolean;
+  section: ModerationSection;
 }[] = [
-  { key: 'posts', label: 'Bài viết', icon: 'file-text' },
-  { key: 'comments', label: 'Bình luận', icon: 'message-circle' },
-  {
-    key: 'pendingPosts',
-    label: 'Bài chờ duyệt',
-    icon: 'clock',
-    attention: true,
-  },
-  {
-    key: 'pendingReports',
-    label: 'Báo cáo tồn đọng',
-    icon: 'flag',
-    attention: true,
-  },
+  { key: 'pendingPosts', label: 'Bài chờ duyệt', section: 'posts' },
+  { key: 'pendingReports', label: 'Báo cáo chờ xử lý', section: 'reports' },
 ];
 const numbers = new Intl.NumberFormat('vi-VN');
 
-export function AdminDashboardScreen({
-  navigation,
-}: NativeStackScreenProps<AdminStackParams, 'AdminDashboard'>) {
+export function AdminDashboardScreen() {
+  const navigation = useNavigation<BottomTabNavigationProp<AdminTabParams>>();
   const request = useRef<AbortController | null>(null);
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [categories, setCategories] = useState<Category[] | null>(null);
+  const [categoryError, setCategoryError] = useState('');
 
   const reload = useCallback(async () => {
     request.current?.abort();
@@ -55,6 +50,19 @@ export function AdminDashboardScreen({
     request.current = controller;
     setLoading(true);
     setError('');
+    setCategoryError('');
+    categoryApi
+      .list(controller.signal)
+      .then(result => {
+        if (!controller.signal.aborted) {
+          setCategories(result);
+        }
+      })
+      .catch(failure => {
+        if (!controller.signal.aborted) {
+          setCategoryError(errorMessage(failure));
+        }
+      });
     try {
       const result = await adminUserApi.stats(controller.signal);
       if (!controller.signal.aborted) {
@@ -71,17 +79,15 @@ export function AdminDashboardScreen({
     }
   }, []);
 
-  useFocusEffect(useCallback(() => {
-    reload();
-    return () => request.current?.abort();
-  }, [reload]));
+  useFocusEffect(
+    useCallback(() => {
+      reload();
+      return () => request.current?.abort();
+    }, [reload]),
+  );
 
   return (
-    <Screen
-      title="Bảng quản trị"
-      back={() => navigation.getParent()?.goBack()}
-      bottom
-    >
+    <Screen title="Tổng quan" bottom grouped>
       <Content
         refreshControl={
           <RefreshControl
@@ -92,108 +98,167 @@ export function AdminDashboardScreen({
           />
         }
       >
-        <Text accessibilityRole="header" style={type.heading}>
-          Tổng quan hệ thống
+        <Text accessibilityRole="header" style={styles.section}>
+          Cần xử lý
         </Text>
         {error && (
-          <>
+          <View style={styles.errorBox}>
             <Notice message={error} />
-            <TextButton label="Thử lại" onPress={reload} />
-          </>
+            <TextButton label="Thử lại" icon="refresh-cw" onPress={reload} />
+          </View>
         )}
-        {loading && !stats && <LoadingRows />}
+        {loading && !stats && (
+          <SkeletonGroup label="Đang tải thống kê" style={styles.skeleton}>
+            <SkeletonBlock height={104} round={12} />
+            <SkeletonBlock height={76} round={12} />
+          </SkeletonGroup>
+        )}
+        {stats && (
+          <View style={styles.queues}>
+            {queues.map(({ key, label, section }) => {
+              const value = stats[key];
+              return (
+                <Pressable
+                  key={key}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${label}: ${numbers.format(value)}`}
+                  accessibilityHint="Mở trong Kiểm duyệt"
+                  onPress={() =>
+                    navigation.navigate('AdminModeration', { section })
+                  }
+                  style={({ pressed }) => [
+                    styles.queue,
+                    pressed && styles.queuePressed,
+                  ]}
+                >
+                  <Text style={styles.queueLabel}>{label}</Text>
+                  <Text
+                    style={[
+                      styles.queueValue,
+                      value > 0 && styles.attentionValue,
+                    ]}
+                  >
+                    {numbers.format(value)}
+                  </Text>
+                  <Text
+                    style={[styles.queueLink, value === 0 && styles.queueDone]}
+                  >
+                    {value > 0 ? 'Xử lý ngay ›' : 'Đã xử lý hết'}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
         {stats && (
           <>
-            <View style={styles.hero}>
-              <View style={shared.grow}>
-                <Text style={styles.heroLabel}>Tổng người dùng</Text>
-                <Text style={styles.heroNumber}>
-                  {numbers.format(stats.users)}
-                </Text>
-              </View>
-              <View style={styles.heroIcon}>
-                <Icon name="users" size={27} color={colors.lilac} />
-              </View>
-            </View>
-            <View style={styles.grid}>
-              {metrics.map(({ key, label, icon, attention }) => (
-                <View style={[shared.card, styles.metric]} key={key}>
-                  <View
-                    style={[styles.metricIcon, attention && styles.attention]}
-                  >
-                    <Icon
-                      name={icon}
-                      size={18}
-                      color={attention ? colors.amber : colors.accent}
-                    />
-                  </View>
-                  <Text style={type.heading}>{numbers.format(stats[key])}</Text>
-                  <Text style={type.muted}>{label}</Text>
+            <Text accessibilityRole="header" style={styles.section}>
+              Toàn trang
+            </Text>
+            <View style={styles.totals}>
+              {metrics.map(({ key, label, a11y }) => (
+                <View
+                  key={key}
+                  accessible
+                  accessibilityLabel={`${a11y}: ${numbers.format(stats[key])}`}
+                  style={styles.total}
+                >
+                  <Text style={styles.totalValue}>
+                    {numbers.format(stats[key])}
+                  </Text>
+                  <Text style={styles.totalLabel}>{label}</Text>
                 </View>
               ))}
             </View>
           </>
         )}
-        <MenuRow
-          title="Quản lý người dùng"
-          detail="Tìm kiếm, khóa hoặc mở khóa tài khoản"
-          icon="users"
-          onPress={() => navigation.navigate('AdminUsers')}
-        />
-        <MenuRow
-          title="Kiểm duyệt bài viết"
-          detail="Duyệt, từ chối, ẩn hoặc xoá bài viết"
-          icon="check-square"
-          onPress={() => navigation.navigate('AdminPostApproval')}
-        />
-        <MenuRow title="Quản lý báo cáo" detail="Xem và xử lý báo cáo" icon="flag" onPress={() => navigation.navigate('AdminReports')} />
-        <MenuRow title="Quản lý bình luận" detail="Xem và xóa bình luận" icon="message-circle" onPress={() => navigation.navigate('AdminComments')} />
+        <View style={styles.card}>
+          <Text style={styles.cardKicker}>Bài viết theo chuyên mục</Text>
+          <Text accessibilityRole="header" style={styles.cardTitle}>
+            Chuyên mục nào nhiều bài nhất?
+          </Text>
+          {categoryError ? (
+            <View style={styles.errorBox}>
+              <Notice message={categoryError} />
+              <TextButton label="Thử lại" icon="refresh-cw" onPress={reload} />
+            </View>
+          ) : categories ? (
+            <CategoryDonut categories={categories} />
+          ) : (
+            <SkeletonGroup label="Đang tải biểu đồ" style={styles.skeleton}>
+              <SkeletonBlock width={200} height={200} round={100} />
+            </SkeletonGroup>
+          )}
+        </View>
       </Content>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  hero: {
-    backgroundColor: colors.hero,
-    borderRadius: 22,
-    padding: 21,
-    minHeight: 121,
+  section: { ...StyleSheet.flatten(text.caption), paddingHorizontal: 16 },
+  errorBox: { gap: 4 },
+  skeleton: { gap: 10 },
+  totals: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
+    borderRadius: 12,
+    backgroundColor: ev.surface,
+    paddingVertical: 14,
+    paddingHorizontal: 6,
   },
-  heroLabel: {
-    color: colors.lilac,
-    fontSize: 14,
-    lineHeight: 20,
+  total: { flex: 1, alignItems: 'center', gap: 2 },
+  totalValue: {
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: '700',
+    color: ev.ink,
+    fontVariant: ['tabular-nums'],
+  },
+  totalLabel: {
+    fontSize: 12,
+    lineHeight: 16,
+    color: ev.muted,
+    textAlign: 'center',
+  },
+  card: {
+    borderRadius: 16,
+    backgroundColor: ev.surface,
+    padding: 16,
+    paddingTop: 18,
+    gap: 2,
+  },
+  cardKicker: { ...StyleSheet.flatten(text.caption), color: ev.muted },
+  cardTitle: {
+    fontSize: 20,
+    lineHeight: 25,
+    fontWeight: '700',
+    color: ev.ink,
+    marginBottom: 8,
+  },
+  attentionValue: { color: colors.amber },
+  queues: { flexDirection: 'row', gap: 10 },
+  queue: {
+    flex: 1,
+    minHeight: 104,
+    borderRadius: 12,
+    backgroundColor: ev.surface,
+    padding: 14,
+    justifyContent: 'space-between',
+  },
+  queuePressed: { backgroundColor: ev.subtleSurface },
+  queueLabel: { fontSize: 13, lineHeight: 18, color: ev.muted },
+  queueValue: {
+    fontSize: 28,
+    lineHeight: 34,
+    fontWeight: '700',
+    color: ev.ink,
+    fontVariant: ['tabular-nums'],
+  },
+  queueDone: { color: ev.muted, fontWeight: '400' },
+  queueLink: {
+    fontSize: 13,
+    lineHeight: 18,
     fontWeight: '600',
+    color: colors.accent,
   },
-  heroNumber: {
-    color: colors.surface,
-    fontSize: 39,
-    lineHeight: 49,
-    letterSpacing: -1.2,
-    fontWeight: '800',
-  },
-  heroIcon: {
-    width: 58,
-    height: 58,
-    borderRadius: 18,
-    backgroundColor: '#3D2A58',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  metric: { flexBasis: '46%', flexGrow: 1, gap: 4 },
-  metricIcon: {
-    width: 37,
-    height: 37,
-    borderRadius: 11,
-    backgroundColor: colors.lavender,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 4,
-  },
-  attention: { backgroundColor: colors.amberBg },
 });

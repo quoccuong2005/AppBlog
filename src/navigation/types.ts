@@ -2,7 +2,14 @@ import type { NavigatorScreenParams } from '@react-navigation/native';
 import type { Post } from '../api/content.models';
 
 export type AuthStackParams = {
-  Login: { email?: string; message?: string } | undefined;
+  Login:
+    | {
+        email?: string;
+        message?: string;
+        /** Why a guest is asked to sign in ("Đăng nhập để thích bài viết."). */
+        reason?: string;
+      }
+    | undefined;
   Register: undefined;
   VerifyOTP: { email: string };
   ForgotPassword: undefined;
@@ -17,12 +24,15 @@ export type MainTabParams = {
   Profile: undefined;
 };
 
-export type AdminStackParams = {
+/** Sections of the admin "Kiểm duyệt" tab. */
+export type ModerationSection = 'posts' | 'reports' | 'comments';
+
+/** Admin accounts get these tabs instead of `MainTabParams`. */
+export type AdminTabParams = {
+  AdminModeration: { section?: ModerationSection } | undefined;
   AdminDashboard: undefined;
   AdminUsers: undefined;
-  AdminPostApproval: undefined;
-  AdminReports: undefined;
-  AdminComments: undefined;
+  AdminProfile: undefined;
 };
 
 export type RootStackParams = {
@@ -34,5 +44,7 @@ export type RootStackParams = {
   MyPosts: undefined;
   LikedPosts: undefined;
   ChangePassword: undefined;
-  Admin: NavigatorScreenParams<AdminStackParams> | undefined;
+  Admin: NavigatorScreenParams<AdminTabParams> | undefined;
+  /** Admin only: the public home feed, opened from the admin Cá nhân tab. */
+  ReaderHome: undefined;
 } & import('./feedTypes').FeedRootParams;

@@ -7,7 +7,6 @@ import Video from 'react-native-video';
 import type { AxiosRequestConfig } from 'axios';
 import App from '../App';
 import { apiClient, endSession, publicClient } from '../src/api/client';
-import { MenuRow } from '../src/components/MenuRow';
 
 type Renderer = ReactTestRenderer.ReactTestRenderer;
 type Reply = { status?: number; data: unknown };
@@ -96,14 +95,6 @@ async function pressLabel(app: Renderer, label: string | RegExp) {
   await ReactTestRenderer.act(async () => target.props.onPress());
 }
 
-async function pressMenu(app: Renderer, title: string) {
-  const row = app.root
-    .findAllByType(MenuRow)
-    .find(node => node.props.title === title);
-  expect(row).toBeDefined();
-  await ReactTestRenderer.act(async () => row?.props.onPress());
-}
-
 beforeEach(() => {
   calls.length = 0;
 });
@@ -130,10 +121,8 @@ test('admin duyệt bài: bài biến mất khỏi danh sách và tổng số gi
     return undefined;
   });
 
-  await pressLabel(app, /^Cá nhân, tab/);
-  await pressMenu(app, 'Bảng quản trị');
-  await pressMenu(app, 'Kiểm duyệt bài viết');
-  expect(texts(app)).toContain('2 bài viết · Chờ duyệt');
+  // Admin accounts open on Kiểm duyệt, which starts with pending posts.
+  expect(texts(app)).toContain('2 bài viết chờ duyệt');
 
   const approve = app.root.findAll(
     node =>
@@ -143,7 +132,7 @@ test('admin duyệt bài: bài biến mất khỏi danh sách và tổng số gi
   await ReactTestRenderer.act(async () => approve.props.onPress());
 
   expect(calls).toContain('PATCH /admin/posts/1/approve');
-  expect(texts(app)).toContain('1 bài viết · Chờ duyệt');
+  expect(texts(app)).toContain('1 bài viết chờ duyệt');
   expect(texts(app)).not.toContain('Bài 1');
   expect(texts(app)).toContain('Bài 2');
 });
@@ -234,4 +223,67 @@ test.each([
   } finally {
     publicClient.defaults.adapter = originalPublicAdapter;
   }
+});
+
+test('guests read posts without a token and sign in only to like', async () => {
+  const originalPublicAdapter = publicClient.defaults.adapter;
+  const requests: string[] = [];
+  publicClient.defaults.adapter = async config => {
+    requests.push(
+      `${config.method?.toUpperCase()} ${config.url}` +
+        (config.headers.has('Authorization') ? ' +auth' : ''),
+    );
+    const data =
+      config.url === '/posts'
+        ? { posts: [post(5)], total: 1 }
+        : config.url === '/posts/bai-5'
+        ? { post: post(5) }
+        : config.url === '/categories'
+        ? { categories: [] }
+        : { comments: [], total: 0 };
+    return { data, config, headers: {}, status: 200, statusText: 'OK' };
+  };
+  try {
+    let app!: Renderer;
+    await ReactTestRenderer.act(async () => {
+      app = ReactTestRenderer.create(<App />);
+      mounted = app;
+    });
+    await ReactTestRenderer.act(async () =>
+      app.root.findByType(Video).props.onEnd(),
+    );
+
+    await pressLabel(app, 'Bài 5');
+    expect(texts(app)).toContain('2 Thích');
+    expect(requests).toContain('GET /posts/bai-5');
+    expect(requests.some(request => request.endsWith('+auth'))).toBe(false);
+
+    await pressLabel(app, 'Thích');
+    expect(texts(app)).toContain('Đăng nhập để thích bài viết.');
+    expect(requests.some(request => request.startsWith('POST'))).toBe(false);
+
+    // Closing the sheet returns to the post, still unliked.
+    await pressLabel(app, 'Đóng');
+    expect(texts(app)).toContain('2 Thích');
+    expect(texts(app)).not.toContain('Đăng nhập để thích bài viết.');
+  } finally {
+    publicClient.defaults.adapter = originalPublicAdapter;
+  }
+});
+
+test('categories without an approved post stay hidden from the Home chips', async () => {
+  const app = await signInAs('user', config =>
+    config.url === '/categories'
+      ? {
+          data: {
+            categories: [
+              { id: 1, name: 'Lập trình', slug: 'lap-trinh', description: null, post_count: 2 },
+              { id: 2, name: 'Danh mục rác', slug: 'danh-muc-rac', description: null, post_count: 0 },
+            ],
+          },
+        }
+      : undefined,
+  );
+  expect(texts(app)).toContain('Lập trình');
+  expect(texts(app)).not.toContain('Danh mục rác');
 });

@@ -4,6 +4,7 @@ import ReactTestRenderer from 'react-test-renderer';
 import type {Comment} from '../src/api/comment.models';
 import {CommentItem, MAX_INDENT_DEPTH} from '../src/components/comments/CommentItem';
 import {TextButton} from '../src/components/ui';
+import {ActionSheet} from '../src/components/feed/ActionSheet';
 
 const node = (id: number, authorName: string, replies: Comment[] = [], parentId: number | null = null, authorId: number = id): Comment => ({
   id, postId: 9, parentId, authorId, authorName, authorAvatar: null, content: `c${id}`,
@@ -21,6 +22,9 @@ async function render(comment: Comment, props: Props = {}) {
 }
 const buttons = (screen: ReactTestRenderer.ReactTestRenderer, label: string) =>
   screen.root.findAllByType(TextButton).filter(item => item.props.label === label);
+// Secondary actions (Sửa / Ẩn / Báo cáo / Xóa) live in each comment's "…" menu.
+const menuActions = (screen: ReactTestRenderer.ReactTestRenderer, label: string) =>
+  screen.root.findAllByType(ActionSheet).flatMap(sheet => sheet.props.actions).filter(action => action.label === label);
 
 test('d20f099: Reply is offered at every depth and passes the exact selected comment', async () => {
   const onReply = jest.fn();
@@ -29,9 +33,10 @@ test('d20f099: Reply is offered at every depth and passes the exact selected com
   expect(buttons(screen, 'Trả lời')).toHaveLength(3);
   await ReactTestRenderer.act(async () => {buttons(screen, 'Trả lời')[2].props.onPress();});
   expect(onReply).toHaveBeenCalledWith(expect.objectContaining({id: 3, parentId: 2}));
+  // Depth >= 2 replies open with an @mention of the replied-to author.
   const texts = screen.root.findAllByType(Text).map(item => item.props.children);
-  expect(texts).toContain('Trả lời Root');
-  expect(texts).toContain('Trả lời Child');
+  expect(texts).toContain('@Child ');
+  expect(texts).not.toContain('@Root ');
   await ReactTestRenderer.act(async () => screen.unmount());
 });
 
@@ -71,7 +76,7 @@ test('d20f099 hide permission: comment author, post author and admin only', asyn
   ];
   for (const [props, allowed] of cases) {
     const screen = await render(comment, props);
-    expect(buttons(screen, 'Ẩn')).toHaveLength(allowed ? 1 : 0);
+    expect(menuActions(screen, 'Ẩn')).toHaveLength(allowed ? 1 : 0);
     await ReactTestRenderer.act(async () => screen.unmount());
   }
 });
@@ -81,5 +86,8 @@ test('actions are disabled while a mutation is in flight', async () => {
   const all = screen.root.findAllByType(TextButton);
   expect(all.length).toBeGreaterThan(0);
   expect(all.every(item => item.props.disabled === true)).toBe(true);
+  const more = screen.root.findAll(item => item.props.accessibilityLabel === 'Tùy chọn bình luận của Root' && typeof item.props.onPress === 'function');
+  expect(more.length).toBeGreaterThan(0);
+  expect(more.every(item => item.props.disabled === true)).toBe(true);
   await ReactTestRenderer.act(async () => screen.unmount());
 });

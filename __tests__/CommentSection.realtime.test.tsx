@@ -5,7 +5,6 @@ import { NavigationContext } from '@react-navigation/native';
 import { commentApi } from '../src/api/comment.api';
 import type { Comment, CommentPage } from '../src/api/comment.models';
 import { CommentSection } from '../src/components/comments/CommentSection';
-import { Button } from '../src/components/ui';
 
 type Handler = (...args: unknown[]) => void;
 
@@ -82,6 +81,14 @@ function makePage(items: Comment[], total: number): CommentPage {
 }
 
 let tree: ReactTestRenderer.ReactTestRenderer;
+
+// The header shows "Bình luận" + a muted count; its accessibility label keeps "Bình luận (N)".
+function headerLabel() {
+  return tree.root
+    .findAllByProps({ accessibilityRole: 'header' })
+    .map(node => node.props.accessibilityLabel)
+    .join(' ');
+}
 
 function allText() {
   return tree.root
@@ -167,7 +174,7 @@ test('syncs new_comment, nested reply, update_comment, delete_comment, show_comm
     });
   });
   expect(allText()).toContain('Bình luận realtime');
-  expect(allText()).toContain('Bình luận (2)');
+  expect(headerLabel()).toContain('Bình luận (2)');
   expect(tree.root.findByType(TextInput).props.value).toBe('Bản nháp đang viết');
 
   await ReactTestRenderer.act(async () => {
@@ -190,12 +197,12 @@ test('syncs new_comment, nested reply, update_comment, delete_comment, show_comm
   await ReactTestRenderer.act(async () => {
     mockSocket.trigger('delete_comment', { id: 10 });
   });
-  expect(allText()).toContain('Bình luận (1)');
+  expect(headerLabel()).toContain('Bình luận (1)');
 
   await ReactTestRenderer.act(async () => {
     mockSocket.trigger('show_comment', { id: 10 });
   });
-  expect(allText()).toContain('Bình luận (2)');
+  expect(headerLabel()).toContain('Bình luận (2)');
 });
 
 test('coalesces events arriving during in-flight GET and mutation, and keeps REST working when socket unavailable', async () => {
@@ -230,13 +237,14 @@ test('coalesces events arriving during in-flight GET and mutation, and keeps RES
   await ReactTestRenderer.act(async () => {
     mockSocket.triggerManager('reconnect_failed');
   });
-  expect(allText()).toContain('Realtime tạm thời không khả dụng');
+  // Connection state is no longer shown to readers; REST keeps working below.
+  expect(allText()).not.toMatch(/realtime|kết nối/i);
 
   const input = tree.root.findByType(TextInput);
   await ReactTestRenderer.act(async () => {
     input.props.onChangeText('Mới');
   });
-  const sendBtn = tree.root.findAllByType(Button).find(n => n.props.label === 'Gửi bình luận')!;
+  const sendBtn = tree.root.findAll(n => n.props.accessibilityLabel === 'Gửi bình luận' && typeof n.props.onPress === 'function')[0];
   ReactTestRenderer.act(() => {
     sendBtn.props.onPress();
   });
@@ -246,7 +254,7 @@ test('coalesces events arriving during in-flight GET and mutation, and keeps RES
   });
 
   expect(listSpy).toHaveBeenCalledTimes(3);
-  expect(allText()).toContain('Bình luận (2)');
+  expect(headerLabel()).toContain('Bình luận (2)');
 });
 
 test('runs one REST sync after first join and after blur to focus, without duplicate requests', async () => {

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { errorMessage } from '../api/client';
 import type { Post, UpdatePostPayload } from '../api/content.models';
@@ -7,7 +7,8 @@ import { postApi } from '../api/post.api';
 import { PostForm, type PostFormValues } from '../components/PostForm';
 import { Button, Content, Notice, Screen } from '../components/ui';
 import type { RootStackParams } from '../navigation/types';
-import { colors, type } from '../theme';
+import { ArticleSkeleton } from '../design/Skeleton';
+import { text } from '../design/tokens';
 
 type Props = NativeStackScreenProps<RootStackParams, 'EditPost'>;
 
@@ -107,36 +108,23 @@ export function EditPostScreen({ route, navigation }: Props) {
   return (
     <Screen title="Chỉnh sửa bài viết" back={navigation.goBack} bottom>
       <Content keyboard contentContainerStyle={styles.content}>
-        <View style={styles.header}>
-          <Text accessibilityRole="header" style={type.display}>
-            Chỉnh sửa bài viết
-          </Text>
-          <Text style={type.muted}>
-            Cập nhật nội dung bài viết của bạn trước khi duyệt.
-          </Text>
-        </View>
+        <Text style={styles.intro}>
+          Cập nhật nội dung bài viết của bạn trước khi duyệt.
+        </Text>
         {loadingDetail ? (
-          <View style={styles.loadingState}>
-            <ActivityIndicator
-              accessibilityLabel="Đang tải chi tiết bài viết"
-              color={colors.accent}
-            />
-            <Text style={type.muted}>Đang tải nội dung bài viết...</Text>
-          </View>
+          <ArticleSkeleton label="Đang tải chi tiết bài viết" />
         ) : detailError ? (
           <View style={styles.errorState}>
             <Notice message={detailError} />
-            <Button
-              label="Thử lại"
-              variant="secondary"
-              onPress={loadDetail}
-            />
+            <Button label="Thử lại" variant="secondary" onPress={loadDetail} />
           </View>
         ) : (
           <>
             {blockedMessage && <Notice message={blockedMessage} />}
             {currentPost.status === 'rejected' && (
               <Notice
+                tone="warning"
+                title="Bài viết bị từ chối"
                 message={
                   currentPost.reject_reason
                     ? `Lý do từ chối: ${currentPost.reject_reason}. Khi lưu thay đổi, bài viết sẽ được gửi duyệt lại.`
@@ -169,13 +157,7 @@ export function EditPostScreen({ route, navigation }: Props) {
 
 const styles = StyleSheet.create({
   content: { gap: 20, paddingBottom: 32 },
-  header: { gap: 5 },
-  loadingState: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 40,
-    gap: 12,
-  },
+  intro: { ...StyleSheet.flatten(text.caption), fontSize: 15, lineHeight: 21 },
   errorState: {
     gap: 12,
     paddingVertical: 20,

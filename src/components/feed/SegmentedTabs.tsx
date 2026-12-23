@@ -11,8 +11,8 @@ export interface SegmentOption<K extends string> {
 
 export const SORT_OPTIONS: SegmentOption<FeedSort>[] = [
   { key: 'newest', label: 'Mới nhất' },
-  { key: 'oldest', label: 'Cũ nhất' },
   { key: 'popular', label: 'Phổ biến' },
+  { key: 'oldest', label: 'Cũ nhất' },
 ];
 
 export function SegmentedTabs<K extends string>({
@@ -38,6 +38,7 @@ export function SegmentedTabs<K extends string>({
           >
             <Text
               numberOfLines={1}
+              maxFontSizeMultiplier={1.6}
               style={[styles.label, active && styles.activeLabel]}
             >
               {option.label}
@@ -52,19 +53,23 @@ export function SegmentedTabs<K extends string>({
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
-    backgroundColor: colors.lavender,
-    borderRadius: 14,
-    padding: 3,
+    backgroundColor: '#EEEEF0',
+    borderRadius: 9,
+    padding: 2,
   },
   tab: {
     flex: 1,
     minHeight: 36,
-    borderRadius: 11,
+    borderRadius: 7,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 4,
+    paddingHorizontal: 6,
   },
-  active: { backgroundColor: colors.surface },
-  label: { fontSize: 13, fontWeight: '600', color: colors.muted },
-  activeLabel: { color: colors.accentDark, fontWeight: '800' },
+  active: {
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#D1D1D6',
+  },
+  label: { fontSize: 14, fontWeight: '500', color: colors.ink },
+  activeLabel: { color: colors.ink, fontWeight: '600' },
 });

@@ -31,12 +31,29 @@ export function FeedFooter({
     );
   }
   if (!hasMore && count > 0) {
-    return <Text style={[type.small, styles.end]}>{endLabel}</Text>;
+    return (
+      <View style={styles.endRow} accessible accessibilityLabel={endLabel}>
+        <View style={styles.rule} />
+        <Text style={[type.small, styles.end]}>{endLabel}</Text>
+        <View style={styles.rule} />
+      </View>
+    );
   }
   return <View style={styles.footer} />;
 }
 
 const styles = StyleSheet.create({
   footer: { paddingVertical: 18, gap: 4 },
-  end: { textAlign: 'center', paddingVertical: 18 },
+  endRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 22,
+  },
+  rule: {
+    flex: 1,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.line,
+  },
+  end: { textAlign: 'center', color: colors.soft },
 });

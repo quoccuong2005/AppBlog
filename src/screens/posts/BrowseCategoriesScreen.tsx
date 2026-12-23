@@ -1,5 +1,5 @@
 // [TV2] Tab khám phá danh mục.
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
   Pressable,
@@ -11,25 +11,28 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { errorMessage } from '../../api/client';
 import { feedApi } from '../../api/feed.api';
+import { isListedCategory } from '../../api/category.api';
 import type { FeedCategory } from '../../api/feed.models';
 import { LoadingRows } from '../../components/LoadingRows';
 import {
-  Brand,
   EmptyState,
+  Icon,
   Notice,
   Screen,
   shared,
   TextButton,
 } from '../../components/ui';
+import { FadeIn } from '../../design/Motion';
+import { PageHeader } from '../../design/PageHeader';
+import {
+  COMPACT_FONT_SCALE,
+  HEADING_FONT_SCALE,
+  ev,
+  space,
+  text,
+} from '../../design/tokens';
 import type { FeedTabProps } from '../../navigation/feedTypes';
-import { colors, type } from '../../theme';
-
-const TINTS = [
-  colors.violetWash,
-  colors.roseWash,
-  colors.amberBg,
-  colors.successBg,
-];
+import { colors } from '../../theme';
 
 export function BrowseCategoriesScreen({
   navigation,
@@ -49,7 +52,8 @@ export function BrowseCategoriesScreen({
     try {
       const list = await feedApi.categories(controller.signal);
       if (!controller.signal.aborted) {
-        setCategories(list);
+        // Danh mục chỉ được coi là đã tạo khi có bài được Admin duyệt.
+        setCategories(list.filter(isListedCategory));
         setError('');
       }
     } catch (failure) {
@@ -63,6 +67,13 @@ export function BrowseCategoriesScreen({
     }
   }, []);
 
+  const sorted = useMemo(() => categories ?? [], [categories]);
+  const totalPosts = sorted.reduce((sum, c) => sum + c.post_count, 0);
+  const subtitle =
+    categories && categories.length > 0
+      ? `${categories.length} chuyên mục, ${totalPosts} bài viết`
+      : 'Chọn một chủ đề để đọc';
+
   // Tải lại mỗi lần mở tab để thấy danh mục mới tạo.
   useFocusEffect(
     useCallback(() => {
@@ -74,33 +85,36 @@ export function BrowseCategoriesScreen({
   return (
     <Screen>
       <FlatList
-        data={categories ?? []}
-        numColumns={2}
+        data={sorted}
         style={shared.contentWidth}
-        contentContainerStyle={shared.list}
-        columnWrapperStyle={styles.row}
+        contentContainerStyle={[shared.list, styles.list]}
         keyExtractor={category => String(category.id)}
         ListHeaderComponent={
           <View style={styles.header}>
-            <Brand />
-            <Text accessibilityRole="header" style={type.display}>
-              Chuyên mục
-            </Text>
-            {error && (
-              <>
+            <PageHeader title="Chuyên mục" subtitle={subtitle} />
+            {error ? (
+              <View style={styles.error}>
                 <Notice message={error} />
-                <TextButton label="Thử lại" onPress={() => load()} />
-              </>
-            )}
+                <TextButton
+                  label="Thử lại"
+                  icon="refresh-cw"
+                  onPress={() => load()}
+                />
+              </View>
+            ) : null}
           </View>
         }
         ListEmptyComponent={
           categories === null ? (
             error ? undefined : (
-              <LoadingRows />
+              <LoadingRows count={5} />
             )
           ) : (
-            <EmptyState icon="grid" title="Chưa có danh mục" />
+            <EmptyState
+              icon="grid"
+              title="Chưa có chuyên mục"
+              detail="Chuyên mục sẽ xuất hiện khi có bài viết được Admin duyệt."
+            />
           )
         }
         refreshControl={
@@ -111,43 +125,67 @@ export function BrowseCategoriesScreen({
             tintColor={colors.accent}
           />
         }
-        renderItem={({ item, index }) => (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`${item.name}, ${item.post_count} bài viết`}
-            onPress={() =>
-              navigation.navigate('CategoryPosts', {
-                category: { id: item.id, name: item.name, slug: item.slug },
-              })
-            }
-            style={({ pressed }) => [
-              shared.card,
-              styles.card,
-              { backgroundColor: TINTS[index % TINTS.length] },
-              pressed && styles.pressed,
-            ]}
-          >
-            <Text style={type.title} numberOfLines={2}>
-              {item.name}
-            </Text>
-            {item.description && (
-              <Text style={type.small} numberOfLines={2}>
-                {item.description}
-              </Text>
-            )}
-            <View style={shared.grow} />
-            <Text style={styles.count}>{item.post_count} bài viết</Text>
-          </Pressable>
-        )}
+        renderItem={({ item, index }) => {
+          return (
+            <FadeIn index={index}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${item.name}, ${item.post_count} bài viết`}
+                accessibilityHint="Mở danh sách bài viết của chuyên mục"
+                onPress={() =>
+                  navigation.navigate('CategoryPosts', {
+                    category: { id: item.id, name: item.name, slug: item.slug },
+                  })
+                }
+                style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+              >
+                <View style={styles.rowText}>
+                  <Text
+                    maxFontSizeMultiplier={HEADING_FONT_SCALE}
+                    style={text.body}
+                  >
+                    {item.name}
+                  </Text>
+                  {item.description ? (
+                    <Text numberOfLines={2} style={text.caption}>
+                      {item.description}
+                    </Text>
+                  ) : null}
+                </View>
+                <Text
+                  maxFontSizeMultiplier={COMPACT_FONT_SCALE}
+                  style={styles.count}
+                >
+                  {item.post_count}
+                </Text>
+                <Icon name="chevron-right" size={18} color="#C4C4C7" />
+              </Pressable>
+            </FadeIn>
+          );
+        }}
       />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  header: { gap: 14, paddingTop: 16, paddingBottom: 6 },
-  row: { gap: 10 },
-  card: { flex: 1, minHeight: 124, gap: 4, borderColor: colors.lavender },
-  pressed: { opacity: 0.8 },
-  count: { fontSize: 12, fontWeight: '800', color: colors.accentDark },
+  list: { gap: 0 },
+  header: { gap: space.sm, paddingBottom: space.xs },
+  error: { gap: space.xxs },
+  row: {
+    minHeight: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingVertical: space.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#D1D1D6',
+  },
+  pressed: { opacity: 0.55 },
+  rowText: { flex: 1, gap: 2 },
+  count: {
+    fontSize: 17,
+    color: ev.muted,
+    fontVariant: ['tabular-nums'],
+  },
 });

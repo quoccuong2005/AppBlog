@@ -11,8 +11,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { errorMessage } from '../../api/client';
-import { colors, type } from '../../theme';
-import { Button, Field, Notice } from '../ui';
+import { elevation, ev, radius, space, text } from '../../design/tokens';
+import { useReducedMotion } from '../../design/useReducedMotion';
+import { Button, Field, Icon, Notice } from '../ui';
 
 export function ReasonSheet({
   visible,
@@ -33,6 +34,7 @@ export function ReasonSheet({
   onSubmit: (reason: string) => Promise<void>;
 }) {
   const insets = useSafeAreaInsets();
+  const reduced = useReducedMotion();
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -61,7 +63,7 @@ export function ReasonSheet({
     <Modal
       visible={visible}
       transparent
-      animationType="slide"
+      animationType={reduced ? 'fade' : 'slide'}
       onRequestClose={onCancel}
     >
       <KeyboardAvoidingView
@@ -77,10 +79,10 @@ export function ReasonSheet({
           style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 18) }]}
         >
           <View style={styles.handle} />
-          <Text accessibilityRole="header" style={type.heading}>
+          <Text accessibilityRole="header" style={text.headline}>
             {title}
           </Text>
-          {description && <Text style={type.muted}>{description}</Text>}
+          {description && <Text style={styles.description}>{description}</Text>}
           {presets.length > 0 && (
             <View style={styles.presets}>
               {presets.map(preset => {
@@ -91,8 +93,15 @@ export function ReasonSheet({
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
                     onPress={() => setReason(preset)}
-                    style={[styles.preset, active && styles.presetActive]}
+                    style={({ pressed }) => [
+                      styles.preset,
+                      active && styles.presetActive,
+                      pressed && styles.pressed,
+                    ]}
                   >
+                    {active && (
+                      <Icon name="check" size={14} color={ev.onSelected} />
+                    )}
                     <Text
                       style={[
                         styles.presetText,
@@ -143,35 +152,43 @@ export function ReasonSheet({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  backdrop: { flex: 1, backgroundColor: 'rgba(29, 19, 55, 0.45)' },
+  backdrop: { flex: 1, backgroundColor: ev.scrim },
   sheet: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
-    paddingHorizontal: 22,
-    paddingTop: 12,
-    gap: 14,
+    ...StyleSheet.flatten(elevation.sheet),
+    backgroundColor: ev.surface,
+    borderTopLeftRadius: radius.lg + 4,
+    borderTopRightRadius: radius.lg + 4,
+    paddingHorizontal: space.lg,
+    paddingTop: space.sm,
+    gap: space.md,
   },
   handle: {
     alignSelf: 'center',
-    width: 42,
+    width: 40,
     height: 5,
     borderRadius: 3,
-    backgroundColor: colors.line,
+    backgroundColor: ev.handle,
   },
-  presets: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  description: { ...StyleSheet.flatten(text.body), color: ev.muted },
+  presets: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
   preset: {
+    minHeight: 38,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    borderColor: ev.controlBorder,
+    borderRadius: radius.pill,
+    paddingHorizontal: 14,
   },
-  presetActive: {
-    borderColor: colors.danger,
-    backgroundColor: colors.dangerBg,
+  presetActive: { borderColor: ev.accent, backgroundColor: ev.accent },
+  pressed: { opacity: 0.7 },
+  presetText: {
+    fontSize: 14,
+    lineHeight: 19,
+    fontWeight: '600',
+    color: ev.ink,
   },
-  presetText: { fontSize: 13, color: colors.ink },
-  presetTextActive: { color: colors.danger, fontWeight: '700' },
-  actions: { flexDirection: 'row', gap: 12 },
+  presetTextActive: { color: ev.onSelected },
+  actions: { flexDirection: 'row', gap: space.sm },
 });

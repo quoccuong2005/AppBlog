@@ -41,7 +41,10 @@ export function CategoriesBar({
             }
             style={[styles.chip, active && styles.chipActive]}
           >
-            <Text style={[styles.text, active && styles.textActive]}>
+            <Text
+              maxFontSizeMultiplier={1.6}
+              style={[styles.text, active && styles.textActive]}
+            >
               {item.name}
               {item.id !== null && item.post_count !== undefined
                 ? ` (${item.post_count})`
@@ -57,15 +60,15 @@ export function CategoriesBar({
 const styles = StyleSheet.create({
   container: { gap: 8, paddingVertical: 2 },
   chip: {
-    minHeight: 36,
+    minHeight: 40,
     justifyContent: 'center',
     paddingHorizontal: 14,
-    borderRadius: 18,
+    borderRadius: 20,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
   },
-  chipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
-  text: { fontSize: 13, color: colors.ink, fontWeight: '600' },
+  chipActive: { backgroundColor: colors.ink, borderColor: colors.ink },
+  text: { fontSize: 14, color: colors.ink, fontWeight: '600' },
   textActive: { color: colors.surface },
 });

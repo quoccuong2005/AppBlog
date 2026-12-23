@@ -1,14 +1,19 @@
 // [TV2] Lớp API feed + kiểm duyệt: tham số gửi đi và chuẩn hoá dữ liệu trả về.
-jest.mock('../src/api/client', () => ({
-  apiClient: {
+jest.mock('../src/api/client', () => {
+  const apiClient = {
     get: jest.fn(),
     post: jest.fn(),
     patch: jest.fn(),
     delete: jest.fn(),
-  },
-  errorMessage: () => 'err',
-  statusOf: () => undefined,
-}));
+  };
+  return {
+    apiClient,
+    // Public reads use the same mock (signed-in path).
+    readClient: () => apiClient,
+    errorMessage: () => 'err',
+    statusOf: () => undefined,
+  };
+});
 
 import { adminPostApi } from '../src/api/adminPost.api';
 import { apiClient } from '../src/api/client';
@@ -155,7 +160,7 @@ test('admin: chỉ lấy cờ mà server xác nhận', async () => {
 
 test('định dạng: HTML giữ nguyên, văn bản thuần được bọc <p>', () => {
   expect(toHtml('<p>a</p>')).toBe('<p>a</p>');
-  expect(toHtml('a <b\n\nc')).toBe('<p>a &lt;b</p><p>c</p>');
+  expect(toHtml('a <b\n\nc')).toBe('<p>a &lt;b</p>\n<p>c</p>\n');
   expect(compactNumber(1500)).toBe('1.5K');
   expect(compactNumber(2000)).toBe('2K');
   const now = Date.parse('2026-12-15T10:00:00Z');

@@ -1,8 +1,6 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
-  Image,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -18,7 +16,8 @@ import { launchImageLibrary } from 'react-native-image-picker';
 import { userApi } from '../../api/user.api';
 import { useAuth } from '../../auth/AuthContext';
 import { validateNewPassword } from '../../auth/validation';
-import { MenuRow } from '../../components/MenuRow';
+import { MenuGroup, MenuRow } from '../../components/MenuRow';
+import { SignOutButton } from '../../components/SignOutButton';
 import {
   Avatar,
   Button,
@@ -30,31 +29,23 @@ import {
 } from '../../components/ui';
 import { useSubmission } from '../../hooks/useSubmission';
 import type { RootStackParams } from '../../navigation/types';
+import { FadeIn } from '../../design/Motion';
+import { PageHeader } from '../../design/PageHeader';
+import { HEADING_FONT_SCALE } from '../../design/tokens';
 import { colors, type } from '../../theme';
 
 export function UserProfileScreen() {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParams>>();
-  const { state, signOut, refreshUser } = useAuth();
+  const { state, refreshUser } = useAuth();
   const refresh = useSubmission();
   const user = state.user;
   if (!user) {
     return null;
   }
 
-  function confirmSignOut() {
-    Alert.alert('Đăng xuất khỏi Blog?', undefined, [
-      { text: 'Hủy', style: 'cancel' },
-      {
-        text: 'Đăng xuất',
-        style: 'destructive',
-        onPress: () => refresh.submit(signOut),
-      },
-    ]);
-  }
-
   return (
-    <Screen>
+    <Screen grouped>
       <Content
         refreshControl={
           <RefreshControl
@@ -69,57 +60,54 @@ export function UserProfileScreen() {
           />
         }
       >
-        <Text style={type.display} accessibilityRole="header">
-          Cá nhân
-        </Text>
+        <PageHeader title="Cá nhân" />
         {refresh.error && <Notice message={refresh.error} />}
-        <View style={styles.identity}>
-          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-            <Image
-              accessible={false}
-              source={require('../../assets/devlog-cover.jpg')}
-              style={styles.identityImage}
-            />
-            <View style={[StyleSheet.absoluteFill, styles.identityTint]} />
+        <FadeIn style={styles.identity}>
+          <View style={styles.identityTop}>
+            <Avatar name={user.name} uri={user.avatar} size={60} />
+            <View style={styles.identityText}>
+              <Text
+                maxFontSizeMultiplier={HEADING_FONT_SCALE}
+                style={styles.identityName}
+              >
+                {user.name}
+              </Text>
+              <Text style={type.muted}>{user.email}</Text>
+              <Text style={styles.role}>
+                {user.role === 'admin' ? 'Quản trị viên' : 'Thành viên'}
+              </Text>
+            </View>
           </View>
-          <View style={styles.avatarRing}>
-            <Avatar name={user.name} uri={user.avatar} size={64} />
-          </View>
-          <View style={styles.identityText}>
-            <Text style={[type.heading, styles.identityName]}>{user.name}</Text>
-            <Text style={[type.muted, styles.identityDetail]}>
-              {user.email}
-            </Text>
-          </View>
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>
-              {user.role === 'admin' ? 'Quản trị viên' : 'Thành viên'}
-            </Text>
-          </View>
-          {!!user.bio && (
-            <Text style={[type.body, styles.identityDetail]}>{user.bio}</Text>
-          )}
-        </View>
+          {!!user.bio && <Text style={styles.identityBio}>{user.bio}</Text>}
+        </FadeIn>
         {user.role === 'admin' && (
-          <MenuRow
-            prominent
-            title="Bảng quản trị"
-            detail="Thống kê và quản lý người dùng"
-            icon="shield"
-            onPress={() => navigation.navigate('Admin')}
-          />
+          <MenuGroup title="Blog">
+            <MenuRow
+              title="Xem blog như người đọc"
+              detail="Trang chủ, chuyên mục và tìm kiếm"
+              icon="book-open"
+              onPress={() => navigation.navigate('ReaderHome')}
+            />
+          </MenuGroup>
         )}
-        <View style={styles.group}>
-          <Text accessibilityRole="header" style={type.heading}>
-            Tài khoản
-          </Text>
-          <MenuRow
-            title="Bài viết của tôi"
-            detail="Theo dõi trạng thái duyệt và chỉnh sửa"
-            icon="file-text"
-            onPress={() => navigation.navigate('MyPosts')}
-          />
-          <MenuRow title="Bài viết đã thích" detail="Xem lại các bài viết yêu thích" icon="heart" onPress={() => navigation.navigate('LikedPosts')} />
+        {/* Admin accounts have no user content screens (no posting tab). */}
+        {user.role !== 'admin' && (
+          <MenuGroup title="Nội dung của bạn">
+            <MenuRow
+              title="Bài viết của tôi"
+              detail="Theo dõi trạng thái duyệt và chỉnh sửa"
+              icon="file-text"
+              onPress={() => navigation.navigate('MyPosts')}
+            />
+            <MenuRow
+              title="Bài viết đã thích"
+              detail="Xem lại các bài viết yêu thích"
+              icon="heart"
+              onPress={() => navigation.navigate('LikedPosts')}
+            />
+          </MenuGroup>
+        )}
+        <MenuGroup title="Tài khoản">
           <MenuRow
             title="Sửa hồ sơ"
             detail="Tên, ảnh đại diện, giới thiệu"
@@ -131,14 +119,8 @@ export function UserProfileScreen() {
             icon="lock"
             onPress={() => navigation.navigate('ChangePassword')}
           />
-        </View>
-        <Button
-          label="Đăng xuất"
-          variant="danger"
-          icon="log-out"
-          disabled={refresh.busy}
-          onPress={confirmSignOut}
-        />
+        </MenuGroup>
+        <SignOutButton />
       </Content>
     </Screen>
   );
@@ -345,50 +327,36 @@ export function ChangePasswordScreen({
 const styles = StyleSheet.create({
   identity: {
     gap: 12,
-    minHeight: 210,
-    padding: 22,
-    borderRadius: 28,
-    backgroundColor: colors.hero,
-    alignItems: 'flex-start',
-    justifyContent: 'center',
-    overflow: 'hidden',
+    padding: 16,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
   },
-  identityImage: { width: '100%', height: '100%', resizeMode: 'cover' },
-  identityTint: { backgroundColor: 'rgba(27, 15, 47, 0.61)' },
-  identityText: { gap: 3, alignSelf: 'stretch' },
-  identityName: { color: colors.surface, fontSize: 28, lineHeight: 35 },
-  identityDetail: { color: colors.lilac },
-  avatarRing: {
-    borderWidth: 2,
-    padding: 3,
-    borderRadius: 38,
-    borderColor: colors.lilac,
+  identityTop: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  identityText: { flex: 1, gap: 1 },
+  identityName: {
+    fontSize: 20,
+    lineHeight: 25,
+    fontWeight: '600',
+    color: colors.ink,
   },
-  badge: {
-    paddingHorizontal: 11,
-    paddingVertical: 4,
-    borderRadius: 20,
-    backgroundColor: 'rgba(244, 234, 255, 0.17)',
+  role: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
+    color: colors.accent,
+    marginTop: 2,
   },
-  badgeText: {
-    fontSize: 12,
-    lineHeight: 17,
-    color: colors.lilac,
-    fontWeight: '700',
-  },
-  group: { gap: 11 },
+  identityBio: { ...StyleSheet.flatten(type.muted), color: colors.ink },
   editContent: { flexGrow: 1, gap: 16 },
   avatarPanel: {
     alignItems: 'center',
     paddingVertical: 21,
     paddingHorizontal: 16,
-    borderRadius: 26,
-    borderWidth: 1,
-    borderColor: colors.lilac,
-    backgroundColor: colors.violetWash,
+    borderRadius: 12,
+    backgroundColor: colors.grouped,
     gap: 4,
   },
-  avatarPanelPressed: { backgroundColor: colors.lavender },
+  avatarPanelPressed: { backgroundColor: '#E5E5EA' },
   avatarControl: { marginBottom: 8 },
   editAvatarRing: {
     padding: 5,
@@ -403,18 +371,11 @@ const styles = StyleSheet.create({
     height: 42,
     borderRadius: 21,
     borderWidth: 3,
-    borderColor: colors.violetWash,
+    borderColor: colors.grouped,
     backgroundColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  editForm: {
-    padding: 16,
-    gap: 16,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.surface,
-  },
+  editForm: { gap: 20 },
   profileActions: { marginTop: 'auto', gap: 12, paddingTop: 4 },
 });

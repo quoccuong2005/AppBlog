@@ -1,4 +1,6 @@
-import React, { useState, type ComponentProps, type ReactNode } from 'react';
+// Shared primitives used by every screen. The public names and props are kept
+// stable; their look comes from the Editorial Violet design system (src/design).
+import React, { useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -14,22 +16,38 @@ import {
   type TextInputProps,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@react-native-vector-icons/feather/static';
+import { Icon, type IconName } from '../design/Icon';
+import { AnimatedNotice, type NoticeTone } from '../design/Feedback';
+import { FadeIn, PressableScale } from '../design/Motion';
+import {
+  COMPACT_FONT_SCALE,
+  HEADING_FONT_SCALE,
+  ev,
+  iconSize,
+  radius,
+  space,
+  text,
+} from '../design/tokens';
 import { colors, spacing, type } from '../theme';
 
-export type IconName = ComponentProps<typeof Feather>['name'];
+export { Icon };
+export type { IconName };
 
-export function Icon({
-  name,
-  size = 20,
-  color = colors.accent,
-}: {
-  name: IconName;
-  size?: number;
-  color?: string;
-}) {
-  return <Feather name={name} size={size} color={color} accessible={false} />;
-}
+type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'light';
+
+const buttonPalette: Record<
+  ButtonVariant,
+  { bg: string; fg: string; border: string }
+> = {
+  primary: { bg: colors.accent, fg: colors.surface, border: colors.accent },
+  secondary: {
+    bg: colors.lavender,
+    fg: colors.accentDark,
+    border: colors.lavender,
+  },
+  danger: { bg: colors.dangerBg, fg: colors.danger, border: colors.dangerBg },
+  light: { bg: colors.surface, fg: colors.accentDark, border: ev.hairline },
+};
 
 export function Button({
   label,
@@ -42,38 +60,38 @@ export function Button({
   label: string;
   onPress: () => void;
   icon?: IconName;
-  variant?: 'primary' | 'secondary' | 'danger' | 'light';
+  variant?: ButtonVariant;
   busy?: boolean;
   disabled?: boolean;
 }) {
-  const color =
-    variant === 'primary'
-      ? colors.surface
-      : variant === 'danger'
-      ? colors.danger
-      : colors.accentDark;
+  const palette = buttonPalette[variant];
+  const inactive = busy || disabled;
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ busy, disabled: disabled || busy }}
-      disabled={busy || disabled}
+      accessibilityState={{ busy, disabled: inactive }}
+      disabled={inactive}
       onPress={onPress}
-      style={({ pressed }) => [
+      style={[
         styles.button,
-        styles[variant],
-        (pressed || disabled) && styles.dim,
+        variant === 'light' && styles.lightButton,
+        { backgroundColor: palette.bg, borderColor: palette.border },
+        disabled && !busy && styles.disabled,
       ]}
     >
       {busy ? (
-        <ActivityIndicator color={color} />
+        <ActivityIndicator color={palette.fg} />
       ) : (
-        <>
-          {icon && <Icon name={icon} size={18} color={color} />}
-          <Text style={[styles.buttonLabel, { color }]}>{label}</Text>
-        </>
+        icon && <Icon name={icon} size={iconSize.md} color={palette.fg} />
       )}
-    </Pressable>
+      <Text
+        maxFontSizeMultiplier={COMPACT_FONT_SCALE}
+        style={[styles.buttonLabel, { color: palette.fg }]}
+      >
+        {label}
+      </Text>
+    </PressableScale>
   );
 }
 
@@ -81,23 +99,45 @@ export function TextButton({
   label,
   onPress,
   disabled = false,
+  icon,
+  tone = 'accent',
+  accessibilityLabel,
 }: {
   label: string;
   onPress: () => void;
   disabled?: boolean;
+  icon?: IconName;
+  tone?: 'accent' | 'muted' | 'danger';
+  /** Fuller VoiceOver label when the visible label is short (e.g. adds an id). */
+  accessibilityLabel?: string;
 }) {
+  const color =
+    tone === 'danger'
+      ? colors.danger
+      : tone === 'muted'
+      ? colors.muted
+      : colors.accentDark;
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
+      hitSlop={{ top: 4, bottom: 4, left: 6, right: 6 }}
       style={({ pressed }) => [
         styles.textButton,
-        (pressed || disabled) && styles.dim,
+        pressed && styles.textPressed,
+        disabled && styles.disabled,
       ]}
     >
-      <Text style={styles.link}>{label}</Text>
+      {icon && <Icon name={icon} size={iconSize.sm} color={color} />}
+      <Text
+        maxFontSizeMultiplier={COMPACT_FONT_SCALE}
+        style={[styles.link, { color }]}
+      >
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -106,32 +146,46 @@ export function IconButton({
   label,
   name,
   onPress,
+  tone = 'default',
 }: {
   label: string;
   name: IconName;
   onPress: () => void;
+  /** `plain` drops the surface (e.g. on a tinted header). */
+  tone?: 'default' | 'plain';
 }) {
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={({ pressed }) => [styles.iconButton, pressed && styles.dim]}
+      scaleTo={0.9}
+      style={[styles.iconButton, tone === 'plain' && styles.iconPlain]}
     >
-      <Icon name={name} color={colors.ink} size={21} />
-    </Pressable>
+      <Icon name={name} color={colors.accent} size={22} />
+    </PressableScale>
   );
 }
 
-export function Brand() {
+export function Brand({ inverse = false }: { inverse?: boolean }) {
   return (
-    <View style={styles.brand} accessibilityLabel="Blog">
+    <View
+      style={styles.brand}
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel="Blog"
+    >
       <Image
         accessible={false}
         source={require('../assets/devlog-icon.png')}
         style={styles.brandMark}
       />
-      <Text style={styles.wordmark}>Blog</Text>
+      <Text
+        maxFontSizeMultiplier={HEADING_FONT_SCALE}
+        style={[styles.wordmark, inverse && styles.wordmarkInverse]}
+      >
+        Blog
+      </Text>
     </View>
   );
 }
@@ -141,22 +195,43 @@ export function Field({
   icon,
   password,
   multiline,
+  error,
+  helper,
+  labelAccessory,
   ...props
 }: TextInputProps & {
   label: string;
+  /** Control shown at the end of the label row, e.g. a mode switch. */
+  labelAccessory?: ReactNode;
   icon?: IconName;
   password?: boolean;
+  /** Inline error under the field (border turns red). */
+  error?: string;
+  helper?: string;
 }) {
   const [showPassword, setShowPassword] = useState(false);
   const [focused, setFocused] = useState(false);
+  const borderColor = error
+    ? colors.danger
+    : focused
+    ? colors.accent
+    : ev.controlBorder;
   return (
     <View style={styles.field}>
-      <Text style={type.label}>{label}</Text>
+      {labelAccessory ? (
+        <View style={styles.labelRow}>
+          <Text style={[text.label, styles.labelGrow]}>{label}</Text>
+          {labelAccessory}
+        </View>
+      ) : (
+        <Text style={text.label}>{label}</Text>
+      )}
       <View
         style={[
           styles.inputWrap,
-          focused && styles.focused,
+          { borderColor },
           multiline && styles.multiline,
+          props.editable === false && styles.readOnly,
         ]}
       >
         {icon && (
@@ -169,6 +244,7 @@ export function Field({
         <TextInput
           {...props}
           accessibilityLabel={label}
+          accessibilityHint={error ?? helper ?? props.accessibilityHint}
           placeholderTextColor={colors.soft}
           secureTextEntry={password && !showPassword}
           multiline={multiline}
@@ -201,6 +277,14 @@ export function Field({
           </Pressable>
         )}
       </View>
+      {error ? (
+        <View style={styles.fieldError}>
+          <Icon name="alert-circle" size={iconSize.sm} color={colors.danger} />
+          <Text style={[text.caption, styles.fieldErrorText]}>{error}</Text>
+        </View>
+      ) : helper ? (
+        <Text style={text.caption}>{helper}</Text>
+      ) : null}
     </View>
   );
 }
@@ -208,30 +292,13 @@ export function Field({
 export function Notice({
   message,
   tone = 'error',
+  title,
 }: {
   message: string;
-  tone?: 'error' | 'success';
+  tone?: NoticeTone;
+  title?: string;
 }) {
-  const color = tone === 'error' ? colors.danger : colors.success;
-  return (
-    <View
-      accessibilityLiveRegion="polite"
-      style={[
-        styles.notice,
-        {
-          backgroundColor:
-            tone === 'error' ? colors.dangerBg : colors.successBg,
-        },
-      ]}
-    >
-      <Icon
-        name={tone === 'error' ? 'alert-circle' : 'check-circle'}
-        size={17}
-        color={color}
-      />
-      <Text style={[type.muted, styles.grow, { color }]}>{message}</Text>
-    </View>
-  );
+  return <AnimatedNotice message={message} tone={tone} title={title} />;
 }
 
 export function EmptyState({
@@ -239,54 +306,122 @@ export function EmptyState({
   title,
   detail,
   action,
+  tone = 'neutral',
 }: {
   icon: IconName;
   title: string;
   detail?: string;
   action?: ReactNode;
+  tone?: 'neutral' | 'error';
 }) {
+  const error =
+    tone === 'error' || icon === 'wifi-off' || icon === 'alert-circle';
   return (
-    <View style={styles.empty}>
-      <View style={styles.emptyMark}>
-        <Icon name={icon} size={25} />
+    <FadeIn style={styles.empty}>
+      <View style={[styles.emptyMark, error && styles.emptyMarkError]}>
+        <Icon
+          name={icon}
+          size={iconSize.lg}
+          color={error ? colors.danger : colors.muted}
+        />
       </View>
-      <Text style={[type.title, styles.center]}>{title}</Text>
+      <Text
+        accessibilityRole="header"
+        maxFontSizeMultiplier={HEADING_FONT_SCALE}
+        style={[styles.emptyTitle, styles.center]}
+      >
+        {title}
+      </Text>
       {detail && <Text style={[type.muted, styles.center]}>{detail}</Text>}
-      {action}
-    </View>
+      {action ? <View style={styles.emptyAction}>{action}</View> : null}
+    </FadeIn>
   );
 }
 
+/**
+ * Page shell. Tabs pass no `back`; stack screens pass `back` and get a compact
+ * navigation bar (44-pt back control + title + optional trailing action).
+ */
 export function Screen({
   children,
   title,
+  subtitle,
   back,
   bottom = false,
+  right,
+  grouped = false,
 }: {
   children: ReactNode;
+  /** Root screens (no `back`) show it as an iOS large title. */
   title?: string;
+  /** One line of context under a root screen's large title. */
+  subtitle?: string;
   back?: () => void;
   bottom?: boolean;
+  /** Trailing header control (e.g. an IconButton). */
+  right?: ReactNode;
+  /** iOS grouped background (#F2F2F7) for settings-style screens. */
+  grouped?: boolean;
 }) {
   return (
     <SafeAreaView
       edges={
         bottom ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']
       }
-      style={styles.screen}
+      style={[styles.screen, grouped && styles.screenGrouped]}
     >
-      {title && (
-        <View style={styles.topBar}>
-          {back && (
-            <IconButton label="Quay lại" name="arrow-left" onPress={back} />
-          )}
-          <Text accessibilityRole="header" style={[type.title, styles.grow]}>
+      {title && !back ? (
+        <View style={styles.largeBar}>
+          <View style={styles.largeToolbar}>{right ?? null}</View>
+          <Text
+            accessibilityRole="header"
+            maxFontSizeMultiplier={HEADING_FONT_SCALE}
+            style={text.largeTitle}
+          >
             {title}
           </Text>
+          {subtitle ? (
+            <Text
+              maxFontSizeMultiplier={COMPACT_FONT_SCALE}
+              style={styles.largeSubtitle}
+            >
+              {subtitle}
+            </Text>
+          ) : null}
         </View>
-      )}
+      ) : back ? (
+        <View style={styles.topBar}>
+          {back && (
+            <IconButton label="Quay lại" name="chevron-left" onPress={back} />
+          )}
+          <Text
+            accessibilityRole="header"
+            numberOfLines={1}
+            maxFontSizeMultiplier={HEADING_FONT_SCALE}
+            style={styles.barTitle}
+          >
+            {title ?? ''}
+          </Text>
+          {right ?? <View style={styles.barSpacer} />}
+        </View>
+      ) : null}
       {children}
     </SafeAreaView>
+  );
+}
+
+/**
+ * `Screen`, or only its body when the screen is embedded in another screen
+ * that already draws the title bar (the admin "Kiểm duyệt" tab).
+ */
+export function ScreenBody({
+  embedded = false,
+  ...props
+}: Parameters<typeof Screen>[0] & { embedded?: boolean }) {
+  return embedded ? (
+    <View style={styles.embedded}>{props.children}</View>
+  ) : (
+    <Screen {...props} />
   );
 }
 
@@ -300,6 +435,7 @@ export function Content({
       {...props}
       showsVerticalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="interactive"
       contentContainerStyle={[styles.content, props.contentContainerStyle]}
     >
       {children}
@@ -320,7 +456,7 @@ export function Content({
 export function Avatar({
   name,
   uri,
-  size = 47,
+  size = 44,
 }: {
   name: string;
   uri?: string | null;
@@ -344,14 +480,17 @@ export function Avatar({
       <Image
         source={{ uri }}
         onError={() => setFailedImage(uri)}
-        style={{ ...sizeStyle, backgroundColor: colors.lavender }}
+        style={[styles.avatarImage, sizeStyle]}
         accessible={false}
       />
     );
   }
   return (
-    <View style={[styles.avatar, styles.avatarFallback, sizeStyle]}>
-      <Text style={[styles.avatarText, { fontSize: size * 0.33 }]}>
+    <View style={[styles.avatar, sizeStyle]}>
+      <Text
+        allowFontScaling={false}
+        style={[styles.avatarText, { fontSize: Math.round(size * 0.36) }]}
+      >
         {initials || '?'}
       </Text>
     </View>
@@ -368,80 +507,99 @@ export const shared = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   grow: { flex: 1 },
   card: {
-    borderWidth: 1,
-    borderColor: colors.line,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: ev.controlBorder,
     backgroundColor: colors.surface,
-    borderRadius: 23,
-    padding: 16,
+    borderRadius: 12,
+    padding: space.md,
   },
-  list: { paddingHorizontal: spacing.gutter, paddingBottom: 24, gap: 10 },
+  list: {
+    paddingHorizontal: spacing.gutter,
+    paddingBottom: space.xxl,
+    gap: space.sm,
+  },
 });
 
 const styles = StyleSheet.create({
+  embedded: { flex: 1, paddingTop: space.sm },
+  largeBar: {
+    ...shared.contentWidth,
+    paddingHorizontal: spacing.gutter,
+    paddingTop: space.sm,
+    paddingBottom: space.sm,
+  },
+  largeToolbar: {
+    minHeight: 44,
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    marginRight: -12,
+  },
+  largeSubtitle: {
+    ...text.caption,
+    fontSize: 15,
+    lineHeight: 20,
+    marginTop: 2,
+  },
   grow: { flex: 1 },
   screen: { flex: 1, backgroundColor: colors.background },
+  screenGrouped: { backgroundColor: colors.grouped },
   topBar: {
     ...shared.contentWidth,
-    minHeight: 56,
-    paddingHorizontal: spacing.gutter,
-    gap: 12,
+    minHeight: 52,
+    paddingHorizontal: spacing.gutter - 6,
+    gap: space.xs,
     flexDirection: 'row',
     alignItems: 'center',
   },
+  barTitle: { ...type.title, flex: 1, textAlign: 'center' },
+  barSpacer: { width: 44 },
   content: {
     ...shared.contentWidth,
     paddingHorizontal: spacing.gutter,
-    paddingVertical: 16,
-    gap: 18,
+    paddingTop: space.sm,
+    paddingBottom: space.xxl,
+    gap: space.lg,
   },
   button: {
-    minHeight: 54,
-    borderRadius: 16,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    minHeight: 50,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.sm,
     justifyContent: 'center',
     alignItems: 'center',
     flexDirection: 'row',
-    gap: 10,
+    gap: space.xs,
   },
-  primary: { backgroundColor: colors.accent },
-  secondary: { backgroundColor: colors.lavender },
-  danger: { backgroundColor: colors.dangerBg },
-  light: {
-    minHeight: 46,
-    borderRadius: 23,
-    paddingVertical: 8,
-    backgroundColor: colors.surface,
-  },
-  dim: { opacity: 0.65 },
+  lightButton: { minHeight: 44, borderRadius: radius.pill },
+  disabled: { opacity: 0.45 },
   buttonLabel: {
-    fontSize: 15,
-    lineHeight: 21,
-    fontWeight: '700',
+    fontSize: 17,
+    lineHeight: 22,
+    fontWeight: '600',
     textAlign: 'center',
+    flexShrink: 1,
   },
   iconButton: {
     width: 44,
     height: 44,
-    borderRadius: 14,
-    backgroundColor: '#FBF9FD',
-    borderWidth: 1,
-    borderColor: colors.line,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  iconPlain: { backgroundColor: 'transparent', borderColor: 'transparent' },
   textButton: {
     minHeight: 44,
     paddingHorizontal: 2,
     justifyContent: 'center',
+    alignItems: 'center',
     alignSelf: 'flex-start',
+    flexDirection: 'row',
+    gap: 6,
   },
-  link: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: '700',
-    color: colors.accentDark,
-  },
+  textPressed: { opacity: 0.55 },
+  link: { fontSize: 15, lineHeight: 20, fontWeight: '500' },
   brand: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -449,76 +607,92 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   brandMark: {
-    width: 37,
-    height: 37,
-    borderRadius: 11,
+    width: 34,
+    height: 34,
+    borderRadius: 10,
     backgroundColor: colors.accent,
   },
   wordmark: {
     fontSize: 24,
-    fontWeight: '800',
-    letterSpacing: -0.75,
+    lineHeight: 30,
+    fontWeight: '700',
+    letterSpacing: 0.2,
     color: colors.ink,
   },
-  field: { gap: 7 },
+  wordmarkInverse: { color: colors.surface },
+  field: { gap: space.xs },
+  labelRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.xs,
+  },
+  labelGrow: { flexShrink: 1 },
   inputWrap: {
-    minHeight: 52,
-    backgroundColor: '#FBF9FD',
+    minHeight: 50,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 15,
-    paddingLeft: 14,
-    paddingRight: 6,
+    borderRadius: 12,
+    paddingLeft: space.sm + 2,
+    paddingRight: 4,
     flexDirection: 'row',
     gap: 10,
     alignItems: 'center',
   },
-  focused: { borderColor: colors.accent, backgroundColor: colors.surface },
+  readOnly: { backgroundColor: ev.subtleSurface },
   input: {
     flex: 1,
     color: colors.ink,
-    fontSize: 15,
-    minHeight: 50,
+    fontSize: 17,
+    minHeight: 48,
     paddingHorizontal: 0,
     paddingVertical: 10,
   },
   multiline: { alignItems: 'flex-start' },
   multilineInput: {
-    minHeight: 95,
+    minHeight: 104,
     textAlignVertical: 'top',
     paddingTop: 13,
     paddingRight: 8,
   },
   eye: {
-    width: 42,
+    width: 44,
     minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  notice: {
-    borderRadius: 13,
-    padding: 12,
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 9,
-  },
+  fieldError: { flexDirection: 'row', gap: 6, alignItems: 'flex-start' },
+  fieldErrorText: { flex: 1, color: colors.danger },
   empty: {
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 22,
-    gap: 10,
+    paddingVertical: space.xxl,
+    paddingHorizontal: space.lg,
+    gap: space.xs,
   },
   emptyMark: {
-    width: 57,
-    height: 57,
-    borderRadius: 19,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: ev.neutralBg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: space.xs,
+  },
+  emptyMarkError: { backgroundColor: colors.dangerBg },
+  emptyTitle: { ...type.title, fontSize: 20, lineHeight: 25 },
+  emptyAction: {
+    marginTop: space.sm,
+    alignSelf: 'stretch',
+    alignItems: 'center',
+  },
+  center: { textAlign: 'center' },
+  avatar: {
     backgroundColor: colors.lavender,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 2,
   },
-  center: { textAlign: 'center' },
-  avatar: { backgroundColor: colors.lavender },
-  avatarFallback: { alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: colors.accentDark, fontWeight: '800' },
+  avatarImage: { backgroundColor: colors.lavender },
+  avatarText: { color: colors.accentDark, fontWeight: '700' },
 });

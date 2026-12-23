@@ -1,6 +1,8 @@
 import { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { apiClient, endSession, startSession, statusOf } from '../src/api/client';
-import { CategoryCreatedUnsyncedError, categoryApi, parseCategory } from '../src/api/category.api';
+import {
+  CategoryCreatedUnsyncedError, categoryApi, isListedCategory, parseCategory,
+} from '../src/api/category.api';
 import { postApi, parsePost } from '../src/api/post.api';
 
 const category = {
@@ -92,6 +94,39 @@ test('when neither the response nor GET identifies the category, report saved-bu
     throw new AxiosError('Network Error', AxiosError.ERR_NETWORK, config);
   };
   await expect(categoryApi.create('AI')).rejects.toBeInstanceOf(CategoryCreatedUnsyncedError);
+  expect(requests.filter(item => item.method === 'post')).toHaveLength(1);
+});
+
+test('a category is listed only once it has an approved post', () => {
+  expect(isListedCategory({ post_count: 0 })).toBe(false);
+  expect(isListedCategory({ post_count: 3 })).toBe(true);
+});
+
+test('ensure reuses an existing (even empty) category by name without POST', async () => {
+  routes(() => { throw new Error('must not POST'); }, () => ({ categories: [category, aiListed] }));
+  await expect(categoryApi.ensure('  ai ')).resolves.toMatchObject({ id: 6 });
+  expect(requests.map(item => item.method)).toEqual(['get']);
+});
+
+test('ensure creates a missing category with a single POST', async () => {
+  let listed = [category];
+  routes(() => { listed = [category, { ...aiListed }] as typeof listed; return productionCreated; },
+    () => ({ categories: listed }));
+  await expect(categoryApi.ensure('AI')).resolves.toMatchObject({ id: 6 });
+  expect(requests.map(item => item.method)).toEqual(['get', 'post', 'get']);
+});
+
+test('ensure resolves a 409 through GET instead of a second POST', async () => {
+  let calls = 0;
+  apiClient.defaults.adapter = async config => {
+    requests.push(config);
+    if (config.method === 'post') {
+      throw new AxiosError('Conflict', '409', config, null, respond(config, {}, 409) as never);
+    }
+    calls += 1;
+    return respond(config, { categories: calls === 1 ? [category] : [category, aiListed] });
+  };
+  await expect(categoryApi.ensure('AI')).resolves.toMatchObject({ id: 6 });
   expect(requests.filter(item => item.method === 'post')).toHaveLength(1);
 });
 

@@ -1,37 +1,49 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
-  CategoryCreatedUnsyncedError,
   categoryApi,
   categoryNameKey,
+  isListedCategory,
 } from '../api/category.api';
-import { errorMessage, statusOf } from '../api/client';
+import { errorMessage } from '../api/client';
 import type { Category } from '../api/content.models';
-import { useSubmission } from '../hooks/useSubmission';
-import { colors, type } from '../theme';
-import { Button, EmptyState, Field, Notice, TextButton } from './ui';
+import { SkeletonBlock, SkeletonGroup } from '../design/Skeleton';
+import { COMPACT_FONT_SCALE, ev, radius, space, text } from '../design/tokens';
+import { Button, EmptyState, Field, Icon, Notice, TextButton } from './ui';
 
 interface Props {
   selectedId: number | null;
+  /** New category name sent together with the post (not created yet). */
+  proposedName?: string | null;
+  /** Inline validation message (e.g. no category chosen). */
+  error?: string;
   initialCategoryName?: string;
+  disabled?: boolean;
   onSelect: (category: Category) => void;
+  /** Proposes a new name, or clears the proposal with null. */
+  onPropose: (name: string | null) => void;
 }
+
+export const PROPOSAL_HINT =
+  'Danh mục mới chỉ hiện cho mọi người sau khi Admin duyệt bài viết này.';
 
 export function CategoryPicker({
   selectedId,
+  proposedName = null,
   initialCategoryName,
+  disabled = false,
   onSelect,
+  onPropose,
+  error: validationError,
 }: Props) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [newName, setNewName] = useState('');
-  const [creating, setCreating] = useState(false);
-  const [success, setSuccess] = useState('');
-  // Name saved by POST but not yet confirmed by GET (never re-POSTed).
-  const [unsyncedName, setUnsyncedName] = useState('');
+  const [proposing, setProposing] = useState(false);
+  const [nameError, setNameError] = useState('');
+  const [notice, setNotice] = useState('');
   const request = useRef<AbortController | null>(null);
-  const create = useSubmission();
 
   const reload = useCallback(async (): Promise<Category[]> => {
     request.current?.abort();
@@ -63,7 +75,11 @@ export function CategoryPicker({
   }, [reload]);
 
   useEffect(() => {
-    if (selectedId !== null || !initialCategoryName || categories.length === 0) {
+    if (
+      selectedId !== null ||
+      !initialCategoryName ||
+      categories.length === 0
+    ) {
       return;
     }
     const target = initialCategoryName.trim().toLowerCase();
@@ -75,140 +91,180 @@ export function CategoryPicker({
     }
   }, [categories, initialCategoryName, onSelect, selectedId]);
 
-  function addCategory() {
-    create.submit(async () => {
-      const name = newName.trim();
-      if (!name || name.length > 100) {
-        throw new Error('Tên danh mục cần từ 1 đến 100 ký tự.');
-      }
-      setSuccess('');
-      setUnsyncedName('');
-      const key = categoryNameKey(name);
-      let created;
-      try {
-        // One POST only; the adapter re-reads the list with GET.
-        created = await categoryApi.create(name);
-      } catch (failure) {
-        if (failure instanceof CategoryCreatedUnsyncedError) {
-          // Saved on the server: clear the input so it is not submitted again.
-          setNewName('');
-          setUnsyncedName(name);
-          throw failure;
-        }
-        if (statusOf(failure) === 409) {
-          const refreshed = await reload();
-          const existing =
-            refreshed.find(item => categoryNameKey(item.name) === key) ??
-            categories.find(item => categoryNameKey(item.name) === key);
-          if (existing) {
-            onSelect(existing);
-            setNewName('');
-            setCreating(false);
-            setSuccess(`Danh mục "${existing.name}" đã có sẵn và đã được chọn.`);
-            return;
-          }
-          throw new Error('Danh mục này đã tồn tại. Hãy tải lại và chọn trong danh sách.');
-        }
-        throw failure;
-      }
-      const {category, categories: fresh} = created;
-      setCategories(previous =>
-        fresh ??
-        (previous.some(item => item.id === category.id)
-          ? previous
-          : [...previous, category]),
-      );
-      setError('');
-      onSelect(category);
-      setNewName('');
-      setCreating(false);
-      setSuccess(`Đã tạo và chọn danh mục "${category.name}".`);
-    });
+  // Only categories with an approved post are offered; the current one stays
+  // visible (e.g. a pending post being edited).
+  const visible = categories.filter(
+    item => isListedCategory(item) || item.id === selectedId,
+  );
+
+  function propose() {
+    const name = newName.trim().replace(/\s+/g, ' ');
+    if (!name || name.length > 100) {
+      setNameError('Tên danh mục cần từ 1 đến 100 ký tự.');
+      return;
+    }
+    setNameError('');
+    const key = categoryNameKey(name);
+    const listed = visible.find(item => categoryNameKey(item.name) === key);
+    if (listed) {
+      onSelect(listed);
+      setNotice(`Danh mục "${listed.name}" đã có sẵn và đã được chọn.`);
+    } else {
+      onPropose(name);
+      setNotice('');
+    }
+    setNewName('');
+    setProposing(false);
   }
 
-  const selectedCategory = categories.find(item => item.id === selectedId) ?? null;
+  const selectedCategory =
+    categories.find(item => item.id === selectedId) ?? null;
+  const caption = proposedName
+    ? `Đề xuất: ${proposedName} (chờ Admin duyệt)`
+    : selectedCategory
+    ? `Đang chọn: ${selectedCategory.name}`
+    : 'Chọn chủ đề phù hợp cho bài viết';
 
   return (
     <View style={styles.section}>
       <View style={styles.headingRow}>
         <View style={styles.headingText}>
-          <Text style={type.label}>Danh mục *</Text>
-          <Text style={type.small}>
-            {selectedCategory
-              ? `Đang chọn: ${selectedCategory.name}`
-              : 'Chọn chủ đề phù hợp cho bài viết'}
-          </Text>
+          <Text style={text.label}>Danh mục *</Text>
+          <Text style={text.caption}>{caption}</Text>
         </View>
         <TextButton
-          label={creating ? 'Đóng' : 'Tạo mới'}
+          label={proposing ? 'Đóng' : 'Đề xuất mới'}
+          icon={proposing ? 'x' : 'plus'}
+          disabled={disabled}
           onPress={() => {
-            setCreating(value => !value);
-            create.setError('');
-            setSuccess('');
-            setUnsyncedName('');
+            setProposing(value => !value);
+            setNameError('');
+            setNotice('');
           }}
         />
       </View>
-      {loading && <ActivityIndicator accessibilityLabel="Đang tải danh mục" color={colors.accent} />}
-      {error && (
+      {loading && categories.length === 0 && (
+        <SkeletonGroup label="Đang tải danh mục" style={styles.options}>
+          {[88, 112, 72, 96].map(width => (
+            <SkeletonBlock
+              key={width}
+              width={width}
+              height={40}
+              round={radius.pill}
+            />
+          ))}
+        </SkeletonGroup>
+      )}
+      {error ? (
         <>
           <Notice message={error} />
-          <TextButton label="Tải lại danh mục" onPress={reload} />
+          <TextButton
+            label="Tải lại danh mục"
+            icon="refresh-cw"
+            onPress={reload}
+          />
         </>
+      ) : null}
+      {!loading && !error && visible.length === 0 && !proposedName && (
+        <EmptyState
+          icon="grid"
+          title="Chưa có danh mục"
+          detail="Đề xuất danh mục đầu tiên cho bài viết của bạn."
+        />
       )}
-      {!loading && !error && categories.length === 0 && (
-        <EmptyState icon="grid" title="Chưa có danh mục" detail="Tạo danh mục đầu tiên cho bài viết của bạn." />
-      )}
-      {categories.length > 0 && (
+      {(visible.length > 0 || proposedName) && (
         <View style={styles.options} accessibilityLabel="Danh sách danh mục">
-          {categories.map(category => {
-            const selected = selectedId === category.id;
+          {visible.map(category => {
+            const selected = !proposedName && selectedId === category.id;
             return (
               <Pressable
                 key={category.id}
                 accessibilityRole="button"
                 accessibilityLabel={`Chọn danh mục ${category.name}`}
-                accessibilityState={{ selected }}
-                onPress={() => onSelect(category)}
-                style={[styles.option, selected && styles.selected]}
+                accessibilityState={{ selected, disabled }}
+                disabled={disabled}
+                onPress={() => {
+                  setNotice('');
+                  onSelect(category);
+                }}
+                style={({ pressed }) => [
+                  styles.option,
+                  selected && styles.selected,
+                  !!validationError && !selected && styles.optionError,
+                  pressed && styles.pressed,
+                ]}
               >
-                <Text style={[styles.optionText, selected && styles.selectedText]}>{category.name}</Text>
+                {selected && (
+                  <Icon name="check" size={15} color={ev.onSelected} />
+                )}
+                <Text
+                  maxFontSizeMultiplier={COMPACT_FONT_SCALE}
+                  style={[styles.optionText, selected && styles.selectedText]}
+                >
+                  {category.name}
+                </Text>
               </Pressable>
             );
           })}
+          {proposedName ? (
+            <View
+              style={[styles.option, styles.selected, styles.proposal]}
+              accessible
+              accessibilityLabel={`Danh mục đề xuất ${proposedName}, chờ Admin duyệt`}
+              accessibilityState={{ selected: true }}
+            >
+              <Icon name="check" size={15} color={ev.onSelected} />
+              <Text
+                maxFontSizeMultiplier={COMPACT_FONT_SCALE}
+                style={[styles.optionText, styles.selectedText]}
+              >
+                {`Mới: ${proposedName}`}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Bỏ danh mục đề xuất"
+                hitSlop={10}
+                disabled={disabled}
+                onPress={() => onPropose(null)}
+                style={({ pressed }) => pressed && styles.pressed}
+              >
+                <Icon name="x" size={15} color={ev.onSelected} />
+              </Pressable>
+            </View>
+          ) : null}
         </View>
       )}
-      {success !== '' && <Notice message={success} tone="success" />}
-      {creating && (
+      {proposedName ? <Text style={text.caption}>{PROPOSAL_HINT}</Text> : null}
+      {validationError ? (
+        <View style={styles.inlineError}>
+          <Icon name="alert-circle" size={16} color={ev.danger} />
+          <Text style={styles.inlineErrorText}>{validationError}</Text>
+        </View>
+      ) : null}
+      {notice !== '' && <Notice message={notice} tone="success" />}
+      {proposing && (
         <View style={styles.createBox}>
           <Field
             label="Tên danh mục mới"
             placeholder="Ví dụ: Du lịch"
             value={newName}
-            onChangeText={setNewName}
+            onChangeText={value => {
+              setNewName(value);
+              setNameError('');
+            }}
             maxLength={101}
-            editable={!create.busy}
-            onSubmitEditing={addCategory}
+            editable={!disabled}
+            onSubmitEditing={propose}
+            error={nameError || undefined}
           />
-          {create.error && <Notice message={create.error} />}
-          {unsyncedName !== '' && (
-            <TextButton
-              label="Tải lại danh mục"
-              onPress={async () => {
-                const list = await reload();
-                const key = categoryNameKey(unsyncedName);
-                const match = list.find(item => categoryNameKey(item.name) === key);
-                if (match) {
-                  onSelect(match);
-                  setUnsyncedName('');
-                  create.setError('');
-                  setCreating(false);
-                  setSuccess(`Đã tạo và chọn danh mục "${match.name}".`);
-                }
-              }}
-            />
-          )}
-          <Button label="Lưu danh mục" icon="plus" onPress={addCategory} busy={create.busy} />
+          <Text style={text.caption}>{PROPOSAL_HINT}</Text>
+          <Button
+            label="Dùng tên này"
+            icon="plus"
+            variant="secondary"
+            onPress={propose}
+            disabled={disabled}
+          />
         </View>
       )}
     </View>
@@ -216,13 +272,49 @@ export function CategoryPicker({
 }
 
 const styles = StyleSheet.create({
-  section: { gap: 12 },
-  headingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  headingText: { flex: 1, gap: 3 },
-  options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  option: { borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, borderRadius: 22, paddingHorizontal: 15, paddingVertical: 10 },
-  selected: { borderColor: colors.accent, backgroundColor: colors.lavender },
-  optionText: { color: colors.muted, fontSize: 14, fontWeight: '600' },
-  selectedText: { color: colors.accentDark },
-  createBox: { gap: 12, backgroundColor: colors.violetWash, borderRadius: 18, padding: 15 },
+  section: { gap: space.sm },
+  headingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.sm,
+  },
+  headingText: { flex: 1, gap: 2 },
+  options: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
+  option: {
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderColor: ev.neutralBg,
+    backgroundColor: ev.neutralBg,
+    borderRadius: 8,
+    paddingHorizontal: space.sm,
+  },
+  optionError: { borderColor: ev.danger },
+  pressed: { opacity: 0.7 },
+  selected: { borderColor: ev.ink, backgroundColor: ev.ink },
+  optionText: {
+    color: ev.ink,
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '500',
+  },
+  selectedText: { color: ev.onSelected },
+  proposal: { paddingRight: space.xs },
+  inlineError: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  inlineErrorText: {
+    ...StyleSheet.flatten(text.caption),
+    color: ev.danger,
+    flex: 1,
+  },
+  createBox: {
+    gap: space.sm,
+    padding: space.md,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: ev.hairline,
+    backgroundColor: ev.subtleSurface,
+  },
 });

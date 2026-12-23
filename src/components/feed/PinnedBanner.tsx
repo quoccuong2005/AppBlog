@@ -1,19 +1,13 @@
 // [TV2] Banner bài viết được ghim (is_pinned).
+// Direction A: pinned posts are quiet full-width rows on a faint violet wash,
+// each labelled "Đã ghim", above the regular list.
 import React from 'react';
-import {
-  FlatList,
-  Pressable,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { FeedPost } from '../../api/feed.models';
-import { colors, spacing, type } from '../../theme';
+import { COMPACT_FONT_SCALE, ev, space, text } from '../../design/tokens';
+import { spacing } from '../../theme';
+import { timeAgo } from '../../utils/postFormat';
 import { Icon } from '../ui';
-import { PostImage } from './PostImage';
-
-const GAP = 12;
 
 export function PinnedBanner({
   posts,
@@ -22,77 +16,58 @@ export function PinnedBanner({
   posts: FeedPost[];
   onPress: (post: FeedPost) => void;
 }) {
-  const { width } = useWindowDimensions();
   if (!posts.length) {
     return null;
   }
-  const full = Math.min(width, spacing.pageMaxWidth) - spacing.gutter * 2;
-  const itemWidth = posts.length > 1 ? full * 0.88 : full;
   return (
     <View style={styles.wrap}>
-      <View style={styles.heading}>
-        <Icon name="bookmark" size={16} color={colors.amber} />
-        <Text accessibilityRole="header" style={type.label}>
-          Bài viết nổi bật
-        </Text>
-      </View>
-      <FlatList
-        horizontal
-        data={posts}
-        keyExtractor={post => `pin-${post.id}`}
-        showsHorizontalScrollIndicator={false}
-        snapToInterval={itemWidth + GAP}
-        decelerationRate="fast"
-        contentContainerStyle={styles.list}
-        renderItem={({ item }) => (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Bài nổi bật: ${item.title}`}
-            onPress={() => onPress(item)}
-            style={[styles.item, { width: itemWidth }]}
-          >
-            <PostImage uri={item.thumbnail} style={StyleSheet.absoluteFill} />
-            <View style={styles.shade} />
-            <View style={styles.caption}>
-              {item.category_name && (
-                <Text style={styles.category}>{item.category_name}</Text>
-              )}
-              <Text style={styles.title} numberOfLines={2}>
-                {item.title}
-              </Text>
-            </View>
-          </Pressable>
-        )}
-      />
+      {posts.map(post => (
+        <Pressable
+          key={`pin-${post.id}`}
+          accessibilityRole="button"
+          accessibilityLabel={`Bài đã ghim: ${post.title}`}
+          onPress={() => onPress(post)}
+          style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+        >
+          <View style={styles.label}>
+            <Icon name="bookmark" size={13} color={ev.accent} />
+            <Text
+              maxFontSizeMultiplier={COMPACT_FONT_SCALE}
+              style={styles.labelText}
+            >
+              Đã ghim
+            </Text>
+          </View>
+          <Text style={styles.title} numberOfLines={3}>
+            {post.title}
+          </Text>
+          <Text style={text.caption} numberOfLines={1}>
+            {[post.author_name ?? 'Ẩn danh', timeAgo(post.created_at)].join(
+              ', ',
+            )}
+          </Text>
+        </Pressable>
+      ))}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 10 },
-  heading: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  list: { gap: GAP },
-  item: {
-    height: 164,
-    borderRadius: 22,
-    overflow: 'hidden',
-    justifyContent: 'flex-end',
-    backgroundColor: colors.hero,
+  // Full-bleed inside the padded list header.
+  wrap: {
+    marginHorizontal: -spacing.gutter,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: '#D1D1D6',
   },
-  shade: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: 'rgba(29, 19, 55, 0.55)',
+  row: {
+    backgroundColor: ev.violetWash,
+    paddingHorizontal: spacing.gutter,
+    paddingVertical: space.sm + 2,
+    gap: 3,
   },
-  caption: { padding: 16, gap: 3 },
-  category: { color: colors.lilac, fontSize: 12, fontWeight: '700' },
-  title: {
-    color: colors.surface,
-    fontSize: 17,
-    lineHeight: 23,
-    fontWeight: '800',
-  },
+  pressed: { backgroundColor: ev.lavender },
+  label: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  labelText: { fontSize: 13, fontWeight: '600', color: ev.accent },
+  title: { ...text.title, marginTop: 1 },
 });

@@ -1,7 +1,36 @@
-import React from 'react';
+// Grouped navigation rows (iOS inset-grouped list): a `MenuGroup` holds
+// `MenuRow`s separated by inset hairlines. Use on a grouped (#F2F2F7) screen.
+import React, { Children, Fragment, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, type } from '../theme';
-import { Icon, shared, type IconName } from './ui';
+import { ev, space, text } from '../design/tokens';
+import { Icon, type IconName } from './ui';
+
+export function MenuGroup({
+  title,
+  children,
+}: {
+  title?: string;
+  children: ReactNode;
+}) {
+  const rows = Children.toArray(children).filter(Boolean);
+  return (
+    <View style={styles.groupWrap}>
+      {title && (
+        <Text accessibilityRole="header" style={styles.groupTitle}>
+          {title}
+        </Text>
+      )}
+      <View style={styles.group}>
+        {rows.map((row, index) => (
+          <Fragment key={index}>
+            {index > 0 && <View style={styles.separator} />}
+            {row}
+          </Fragment>
+        ))}
+      </View>
+    </View>
+  );
+}
 
 export function MenuRow({
   icon,
@@ -9,86 +38,71 @@ export function MenuRow({
   detail,
   onPress,
   prominent = false,
-  tile,
+  tone = 'default',
 }: {
   icon: IconName;
   title: string;
   detail?: string;
   onPress: () => void;
+  /** Semibold title for the one key destination on a screen. */
   prominent?: boolean;
-  tile?: 'violet' | 'rose';
+  tone?: 'default' | 'danger';
 }) {
-  const color = prominent ? colors.surface : colors.ink;
+  const danger = tone === 'danger';
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={detail ? `${title}. ${detail}` : title}
       onPress={onPress}
-      style={({ pressed }) => [
-        shared.card,
-        shared.row,
-        prominent && styles.prominent,
-        tile && styles.tile,
-        tile === 'rose' && styles.roseTile,
-        pressed && styles.dim,
-      ]}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
-      <View
-        style={[
-          styles.mark,
-          prominent && styles.prominentMark,
-          tile && styles.tileMark,
-        ]}
-      >
-        <Icon
-          name={icon}
-          size={20}
-          color={prominent ? colors.lilac : colors.accent}
-        />
+      <Icon name={icon} size={21} color={danger ? ev.danger : ev.accent} />
+      <View style={styles.label}>
+        <Text
+          style={[
+            styles.title,
+            prominent && styles.prominentText,
+            danger && styles.dangerText,
+          ]}
+        >
+          {title}
+        </Text>
+        {detail && <Text style={styles.detail}>{detail}</Text>}
       </View>
-      <View style={[shared.grow, tile && styles.tileLabel]}>
-        <Text style={[type.title, { color }]}>{title}</Text>
-        {detail && (
-          <Text style={[type.small, prominent && styles.prominentDetail]}>
-            {detail}
-          </Text>
-        )}
-      </View>
-      <View style={tile ? styles.tileArrow : undefined}>
-        <Icon
-          name={tile ? 'arrow-up-right' : 'chevron-right'}
-          size={tile ? 17 : 20}
-          color={prominent ? colors.lilac : colors.muted}
-        />
-      </View>
+      {!danger && <Icon name="chevron-right" size={18} color="#C4C4C7" />}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  mark: {
-    width: 42,
-    height: 42,
-    borderRadius: 13,
-    justifyContent: 'center',
+  groupWrap: { gap: 6 },
+  groupTitle: {
+    ...StyleSheet.flatten(text.caption),
+    paddingHorizontal: space.md,
+  },
+  group: {
+    borderRadius: 12,
+    backgroundColor: ev.surface,
+    overflow: 'hidden',
+  },
+  separator: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: 50,
+    backgroundColor: '#D1D1D6',
+  },
+  row: {
+    minHeight: 48,
+    flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.lavender,
+    gap: 13,
+    paddingHorizontal: space.md,
+    paddingVertical: 10,
+    backgroundColor: ev.surface,
   },
-  prominent: { backgroundColor: colors.hero, borderColor: colors.hero },
-  prominentMark: { backgroundColor: '#3D2A58' },
-  prominentDetail: { color: colors.lilac },
-  tile: {
-    flexBasis: '46%',
-    flexGrow: 1,
-    flexDirection: 'column',
-    alignItems: 'flex-start',
-    backgroundColor: colors.violetWash,
-    borderColor: colors.lavender,
-    minHeight: 137,
-    gap: 8,
-  },
-  roseTile: { backgroundColor: colors.roseWash, borderColor: '#F5DDE7' },
-  tileMark: { backgroundColor: colors.surface, marginBottom: 3 },
-  tileLabel: { gap: 3, alignSelf: 'stretch' },
-  tileArrow: { position: 'absolute', top: 17, right: 16 },
-  dim: { opacity: 0.73 },
+  pressed: { backgroundColor: '#E5E5EA' },
+  label: { flex: 1, gap: 1 },
+  title: { ...StyleSheet.flatten(text.body), lineHeight: 22 },
+  prominentText: { fontWeight: '600' },
+  dangerText: { color: ev.danger },
+  detail: { ...StyleSheet.flatten(text.caption) },
 });
