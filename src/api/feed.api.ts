@@ -1,5 +1,5 @@
 // [TV2] Bài viết công khai và danh mục (đọc). Tạo/sửa bài, tạo danh mục do TV3 phụ trách.
-import { apiClient } from './client';
+import { apiClient, readClient } from './client';
 import { isTrue, record, responseData } from './models';
 import { postApi } from './post.api';
 import {
@@ -42,7 +42,7 @@ export const feedApi = {
     }: FeedQuery,
     signal?: AbortSignal,
   ): Promise<FeedPage> {
-    const { data } = await apiClient.get('/posts', {
+    const { data } = await readClient().get('/posts', {
       params: {
         page,
         limit,
@@ -56,12 +56,17 @@ export const feedApi = {
   },
 
   async get(slug: string, signal?: AbortSignal): Promise<FeedPost> {
-    const { data } = await apiClient.get(path('/posts/:v', slug), { signal });
+    const { data } = await readClient().get(path('/posts/:v', slug), {
+      signal,
+    });
     const payload = record(responseData(data));
     return parseFeedPost(payload.post ?? payload);
   },
 
-  async getApprovedPostById(id: number, signal?: AbortSignal): Promise<FeedPost> {
+  async getApprovedPostById(
+    id: number,
+    signal?: AbortSignal,
+  ): Promise<FeedPost> {
     const { title, status } = await postApi.myPostDetail(id, signal);
     if (status === 'approved') {
       for (let page = 1; ; page += 1) {
@@ -104,7 +109,7 @@ export const feedApi = {
   },
 
   async categories(signal?: AbortSignal): Promise<FeedCategory[]> {
-    const { data } = await apiClient.get('/categories', { signal });
+    const { data } = await readClient().get('/categories', { signal });
     const categories = record(responseData(data)).categories;
     if (!Array.isArray(categories)) {
       throw new Error('Máy chủ trả về danh sách danh mục không hợp lệ.');
@@ -113,7 +118,7 @@ export const feedApi = {
   },
 
   async category(slug: string, signal?: AbortSignal): Promise<FeedCategory> {
-    const { data } = await apiClient.get(path('/categories/:v', slug), {
+    const { data } = await readClient().get(path('/categories/:v', slug), {
       signal,
     });
     const payload = record(responseData(data));

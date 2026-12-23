@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { CategoryCreatedUnsyncedError, categoryApi } from '../api/category.api';
 import { errorMessage } from '../api/client';
 import { uploadApi } from '../api/upload.api';
 import { useSubmission } from '../hooks/useSubmission';
@@ -46,6 +47,8 @@ const CONTENT_MODES: SegmentOption<ContentMode>[] = [
 const MARKDOWN_HINT =
   'Hỗ trợ Markdown: ## tiêu đề, **đậm**, - danh sách, ``` khối code, | bảng |.';
 const PREVIEW_PADDING = 16;
+/** Ô Soạn và Xem trước cao bằng nhau, nội dung dài thì cuộn bên trong. */
+const CONTENT_BOX_HEIGHT = 260;
 
 function initialCover(thumbnail: string | null | undefined): Cover | null {
   const url = thumbnail?.trim();
@@ -77,9 +80,13 @@ export function PostForm({
   const [categoryId, setCategoryId] = useState<number | null>(
     initialValues?.category_id ?? null,
   );
+  /** New category name: created only together with the post, never on its own. */
+  const [proposedCategory, setProposedCategory] = useState<string | null>(null);
   const [success, setSuccess] = useState('');
   const [contentMode, setContentMode] = useState<ContentMode>('write');
   const [previewWidth, setPreviewWidth] = useState(0);
+  const previewScroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const previewFlashed = useRef(false);
   const submission = useSubmission();
   const locked = disabled || submission.busy;
   /** A validation/server error is about the previous attempt: drop it as soon as the user edits. */
@@ -122,6 +129,23 @@ export function PostForm({
     return url;
   }
 
+  /**
+   * Turns a proposed name into a category id right before the post is sent.
+   * The row stays hidden (no approved post) until Admin approves the post.
+   */
+  async function resolveProposal(name: string): Promise<number> {
+    try {
+      return (await categoryApi.ensure(name)).id;
+    } catch (failure) {
+      if (failure instanceof CategoryCreatedUnsyncedError) {
+        throw new Error(
+          `Đã lưu tên danh mục "${name}" nhưng chưa xác nhận được. Hãy bấm gửi lại, danh mục sẽ không bị tạo trùng.`,
+        );
+      }
+      throw failure;
+    }
+  }
+
   function handlePress() {
     if (disabled) {
       return;
@@ -136,16 +160,19 @@ export function PostForm({
       if (!contentOptional && !trimmedContent) {
         throw new Error(CONTENT_REQUIRED);
       }
-      if (!categoryOptional && !categoryId) {
+      if (!categoryOptional && !categoryId && !proposedCategory) {
         throw new Error(CATEGORY_REQUIRED);
       }
       const ready = readyThumbnail();
       // Only await when an upload is needed, so a plain submit starts synchronously.
       const thumbnail = ready === undefined ? await uploadCover() : ready;
+      const resolvedCategoryId = proposedCategory
+        ? await resolveProposal(proposedCategory)
+        : categoryId;
       const message = await onSubmit({
         title: trimmedTitle,
         content: trimmedContent,
-        category_id: categoryId ?? 0,
+        category_id: resolvedCategoryId ?? 0,
         thumbnail,
       });
       setSuccess(message);
@@ -154,6 +181,7 @@ export function PostForm({
         setContent('');
         setCover(null);
         setCategoryId(null);
+        setProposedCategory(null);
       }
     });
   }
@@ -185,7 +213,10 @@ export function PostForm({
       <SegmentedTabs
         options={CONTENT_MODES}
         value={contentMode}
-        onChange={setContentMode}
+        onChange={mode => {
+          previewFlashed.current = false;
+          setContentMode(mode);
+        }}
       />
     </View>
   );
@@ -223,6 +254,9 @@ export function PostForm({
           onChangeText={edited(setContent)}
           editable={!locked}
           multiline
+          // Fixed height: long content scrolls inside the field (with the iOS
+          // scroll bar) instead of stretching the form.
+          scrollEnabled
           style={styles.contentInput}
           error={contentError}
         />
@@ -248,15 +282,30 @@ export function PostForm({
               )
             }
           >
-            {!content.trim() ? (
-              <Text style={text.caption}>Chưa có nội dung để xem trước.</Text>
-            ) : previewWidth > 0 ? (
-              <PostContent
-                content={content}
-                width={previewWidth}
-                bleed={PREVIEW_PADDING}
-              />
-            ) : null}
+            <ScrollView
+              ref={previewScroll}
+              nestedScrollEnabled
+              showsVerticalScrollIndicator
+              accessibilityLabel="Xem trước nội dung"
+              contentContainerStyle={styles.previewContent}
+              onContentSizeChange={(_w, height) => {
+                // Nội dung dài hơn ô: nháy thanh cuộn một lần để báo là cuộn được.
+                if (!previewFlashed.current && height > CONTENT_BOX_HEIGHT) {
+                  previewFlashed.current = true;
+                  previewScroll.current?.flashScrollIndicators();
+                }
+              }}
+            >
+              {!content.trim() ? (
+                <Text style={text.caption}>Chưa có nội dung để xem trước.</Text>
+              ) : previewWidth > 0 ? (
+                <PostContent
+                  content={content}
+                  width={previewWidth}
+                  bleed={PREVIEW_PADDING}
+                />
+              ) : null}
+            </ScrollView>
           </View>
           <Text
             style={[text.caption, contentError ? styles.errorText : null]}
@@ -277,11 +326,19 @@ export function PostForm({
       />
       <CategoryPicker
         selectedId={categoryId}
+        proposedName={proposedCategory}
         initialCategoryName={initialCategoryName}
         error={categoryError}
+        disabled={locked}
         onSelect={category => {
           if (!locked) {
+            setProposedCategory(null);
             edited(setCategoryId)(category.id);
+          }
+        }}
+        onPropose={name => {
+          if (!locked) {
+            edited(setProposedCategory)(name);
           }
         }}
       />
@@ -306,7 +363,7 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: ev.line,
   },
-  contentInput: { minHeight: 190 },
+  contentInput: { height: CONTENT_BOX_HEIGHT, minHeight: CONTENT_BOX_HEIGHT },
   modeSwitch: { width: 184 },
   previewField: { gap: space.xs },
   labelRow: {
@@ -318,15 +375,17 @@ const styles = StyleSheet.create({
   },
   labelGrow: { flexShrink: 1 },
   previewBox: {
-    minHeight: 190,
+    height: CONTENT_BOX_HEIGHT,
     borderWidth: 1,
     borderColor: ev.controlBorder,
     borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: colors.surface,
+  },
+  previewContent: {
     paddingHorizontal: PREVIEW_PADDING,
     paddingTop: 12,
     paddingBottom: 4,
-    overflow: 'hidden',
-    backgroundColor: colors.surface,
   },
   previewError: { borderColor: colors.danger },
   errorText: { color: colors.danger },

@@ -2,7 +2,14 @@ import type { NavigatorScreenParams } from '@react-navigation/native';
 import type { Post } from '../api/content.models';
 
 export type AuthStackParams = {
-  Login: { email?: string; message?: string } | undefined;
+  Login:
+    | {
+        email?: string;
+        message?: string;
+        /** Why a guest is asked to sign in ("Đăng nhập để thích bài viết."). */
+        reason?: string;
+      }
+    | undefined;
   Register: undefined;
   VerifyOTP: { email: string };
   ForgotPassword: undefined;

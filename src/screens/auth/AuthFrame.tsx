@@ -21,12 +21,15 @@ export function AuthFrame({
   detail,
   back,
   cover = false,
+  onClose,
 }: {
   children: ReactNode;
   title: string;
   detail: string;
   back?: () => void;
   cover?: boolean;
+  /** Shown when sign-in was opened over the app: close and keep browsing. */
+  onClose?: () => void;
 }) {
   const heading = (
     <View style={styles.heading}>
@@ -53,7 +56,18 @@ export function AuthFrame({
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.scroll}
         >
-          <View style={[styles.bar, cover && styles.barCover]}>
+          {onClose ? (
+            <View style={styles.closeRow}>
+              <IconButton name="x" label="Đóng" onPress={onClose} />
+            </View>
+          ) : null}
+          <View
+            style={[
+              styles.bar,
+              cover && styles.barCover,
+              cover && onClose && styles.barCoverSheet,
+            ]}
+          >
             {back ? (
               <IconButton name="chevron-left" label="Quay lại" onPress={back} />
             ) : (
@@ -93,6 +107,17 @@ const styles = StyleSheet.create({
   },
   // Sign-in: the app mark and one line about the app, with room above.
   barCover: { paddingTop: space.xxl, paddingHorizontal: spacing.gutter },
+  // Opened as a sheet over the app: the close row already gives top room.
+  barCoverSheet: { paddingTop: 0 },
+  closeRow: {
+    ...shared.contentWidth,
+    maxWidth: 520,
+    minHeight: 52,
+    paddingHorizontal: spacing.gutter - 6,
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+  },
   brandBlock: { gap: space.xs },
   tagline: { ...StyleSheet.flatten(type.muted), fontSize: 17, lineHeight: 22 },
   body: {

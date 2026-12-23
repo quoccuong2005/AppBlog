@@ -167,32 +167,51 @@ test('uploads the picked cover once and submits its URL with the category ID', a
   expect(field('Tiêu đề *').props.value).toBe('');
 });
 
-test('creates a category, adds it to options and selects it', async () => {
+async function propose(name: string) {
+  const toggle = screen.root.findAllByType(TextButton).find(node => node.props.label === 'Đề xuất mới');
+  expect(toggle).toBeDefined();
+  await ReactTestRenderer.act(async () => toggle?.props.onPress());
+  await change('Tên danh mục mới', name);
+  await press('Dùng tên này');
+}
+
+function hasOption(name: string) {
+  return screen.root.findAllByProps({ accessibilityLabel: `Chọn danh mục ${name}` }).length > 0;
+}
+
+test('hides categories that have no approved post yet', async () => {
+  jest.mocked(categoryApi.list).mockResolvedValue([category, second]);
   await render();
-  const createToggle = screen.root.findAllByType(TextButton).find(node => node.props.label === 'Tạo mới');
-  expect(createToggle).toBeDefined();
-  await ReactTestRenderer.act(async () => createToggle?.props.onPress());
-  await change('Tên danh mục mới', ' Du lịch ');
-  await press('Lưu danh mục');
-  expect(categoryApi.create).toHaveBeenCalledWith('Du lịch');
-  const option = screen.root.findAllByProps({ accessibilityLabel: 'Chọn danh mục Du lịch' })[0];
-  expect(option?.props.accessibilityState.selected).toBe(true);
-  expect(field('Tên danh mục mới')).toBeUndefined();
-  expect(text()).toContain('Đã tạo và chọn danh mục "Du lịch".');
-  expect(categoryApi.create).toHaveBeenCalledTimes(1);
+  expect(hasOption('Technology')).toBe(true);
+  expect(hasOption('Du lịch')).toBe(false);
 });
 
-test('keeps title, content and cover URL while creating a category, then submits its real ID', async () => {
+test('proposing a category sends nothing until the post is submitted, then creates it once', async () => {
+  await render();
+  await propose(' Du   lịch ');
+  expect(categoryApi.create).not.toHaveBeenCalled();
+  expect(field('Tên danh mục mới')).toBeUndefined();
+  expect(screen.root.findAllByProps({ accessibilityLabel: 'Danh mục đề xuất Du lịch, chờ Admin duyệt' }).length)
+    .toBeGreaterThan(0);
+  expect(text()).toContain('chỉ hiện cho mọi người sau khi Admin duyệt');
+  await change('Tiêu đề *', 'Bài mới');
+  await change('Nội dung *', 'Nội dung');
+  await press('Gửi bài chờ duyệt');
+  expect(categoryApi.create).toHaveBeenCalledTimes(1);
+  expect(categoryApi.create).toHaveBeenCalledWith('Du lịch');
+  expect(postApi.create).toHaveBeenCalledWith({
+    title: 'Bài mới', content: 'Nội dung', category_id: 6,
+  });
+});
+
+test('keeps title, content and cover while proposing, then submits the new ID', async () => {
   await render();
   await change('Tiêu đề *', 'Bài giữ nguyên');
   await change('Nội dung *', 'Nội dung giữ nguyên');
   jest.spyOn(uploadApi, 'image').mockResolvedValue('https://example.com/cover.jpg');
   jest.mocked(launchImageLibrary).mockResolvedValueOnce({ assets: [photo] });
   await tap('Chọn ảnh bìa');
-  const toggle = screen.root.findAllByType(TextButton).find(node => node.props.label === 'Tạo mới');
-  await ReactTestRenderer.act(async () => toggle?.props.onPress());
-  await change('Tên danh mục mới', 'Du lịch');
-  await press('Lưu danh mục');
+  await propose('Du lịch');
   expect(field('Tiêu đề *').props.value).toBe('Bài giữ nguyên');
   expect(field('Nội dung *').props.value).toBe('Nội dung giữ nguyên');
   expect(screen.root.findAllByProps({ accessibilityLabel: 'Ảnh bìa đã chọn' }).length).toBeGreaterThan(0);
@@ -203,64 +222,68 @@ test('keeps title, content and cover URL while creating a category, then submits
   });
 });
 
-test('saved-but-unsynced category is never re-POSTed and is selected after manual reload', async () => {
-  jest.mocked(categoryApi.create).mockRejectedValueOnce(new CategoryCreatedUnsyncedError('Du lịch'));
-  jest.mocked(categoryApi.list).mockResolvedValueOnce([category]).mockResolvedValueOnce([category, second]);
+test('a proposed name that is already listed selects that category', async () => {
   await render();
-  const toggle = screen.root.findAllByType(TextButton).find(node => node.props.label === 'Tạo mới');
-  await ReactTestRenderer.act(async () => toggle?.props.onPress());
-  await change('Tên danh mục mới', 'Du lịch');
-  await press('Lưu danh mục');
-  expect(text()).toContain('Đã tạo danh mục "Du lịch" nhưng chưa tải lại được danh sách');
-  expect(field('Tên danh mục mới').props.value).toBe('');
-  const reloadButton = screen.root.findAllByType(TextButton).find(node => node.props.label === 'Tải lại danh mục');
-  await ReactTestRenderer.act(async () => reloadButton?.props.onPress());
-  const option = screen.root.findAllByProps({ accessibilityLabel: 'Chọn danh mục Du lịch' })[0];
-  expect(option?.props.accessibilityState.selected).toBe(true);
-  expect(text()).toContain('Đã tạo và chọn danh mục "Du lịch".');
-  expect(categoryApi.create).toHaveBeenCalledTimes(1);
-});
-
-test('selects the existing category on 409 without inserting a duplicate', async () => {
-  jest.mocked(categoryApi.create).mockRejectedValueOnce(
-    Object.assign(new AxiosError('Conflict'), { response: { status: 409 } }),
-  );
-  await render();
-  const toggle = screen.root.findAllByType(TextButton).find(node => node.props.label === 'Tạo mới');
-  await ReactTestRenderer.act(async () => toggle?.props.onPress());
-  await change('Tên danh mục mới', 'Technology');
-  await press('Lưu danh mục');
+  await propose('TECHNOLOGY');
   expect(text()).toContain('Danh mục "Technology" đã có sẵn và đã được chọn.');
-  const techOptions = screen.root.findAllByProps({ accessibilityLabel: 'Chọn danh mục Technology' })
-    .filter(node => typeof node.props.onPress === 'function');
-  expect(techOptions).toHaveLength(1);
-  expect(techOptions[0].props.accessibilityState.selected).toBe(true);
+  const option = screen.root.findAllByProps({ accessibilityLabel: 'Chọn danh mục Technology' })[0];
+  expect(option.props.accessibilityState.selected).toBe(true);
+  expect(categoryApi.create).not.toHaveBeenCalled();
 });
 
-test('reloads and auto-selects remote category on 409 when missing from local state', async () => {
-  const remoteCat: Category = { id: 7, name: 'Trí tuệ', slug: 'tri-tue', description: null, post_count: 1 };
+test('a proposed name that matches a hidden empty category reuses it without POST', async () => {
+  jest.mocked(categoryApi.list).mockResolvedValue([category, second]);
+  await render();
+  await propose('du lịch');
+  await change('Tiêu đề *', 'Bài mới');
+  await change('Nội dung *', 'Nội dung');
+  await press('Gửi bài chờ duyệt');
+  expect(categoryApi.create).not.toHaveBeenCalled();
+  expect(postApi.create).toHaveBeenCalledWith(expect.objectContaining({ category_id: 6 }));
+});
+
+test('uses the existing category on 409 without inserting a duplicate', async () => {
+  const remoteCat: Category = { id: 7, name: 'Trí tuệ', slug: 'tri-tue', description: null, post_count: 0 };
   jest.mocked(categoryApi.list)
+    .mockResolvedValueOnce([category])
     .mockResolvedValueOnce([category])
     .mockResolvedValueOnce([category, remoteCat]);
   jest.mocked(categoryApi.create).mockRejectedValueOnce(
     Object.assign(new AxiosError('Conflict'), { response: { status: 409 } }),
   );
   await render();
-  const toggle = screen.root.findAllByType(TextButton).find(node => node.props.label === 'Tạo mới');
-  await ReactTestRenderer.act(async () => toggle?.props.onPress());
-  await change('Tên danh mục mới', 'TRÍ   TUỆ'.normalize('NFD'));
-  await press('Lưu danh mục');
-  expect(categoryApi.list).toHaveBeenCalledTimes(2);
-  const aiOption = screen.root.findAllByProps({ accessibilityLabel: 'Chọn danh mục Trí tuệ' })[0];
-  expect(aiOption.props.accessibilityState.selected).toBe(true);
+  await propose('TRÍ   TUỆ'.normalize('NFD'));
   await change('Tiêu đề *', 'Bài AI');
   await change('Nội dung *', 'Nội dung AI');
   await press('Gửi bài chờ duyệt');
-  expect(postApi.create).toHaveBeenCalledWith({
-    title: 'Bài AI',
-    content: 'Nội dung AI',
-    category_id: 7,
-  });
+  expect(categoryApi.create).toHaveBeenCalledTimes(1);
+  expect(postApi.create).toHaveBeenCalledWith(expect.objectContaining({ category_id: 7 }));
+});
+
+test('saved-but-unsynced category is never re-POSTed: the retry finds it with GET', async () => {
+  jest.mocked(categoryApi.create).mockRejectedValueOnce(new CategoryCreatedUnsyncedError('Du lịch'));
+  await render();
+  await propose('Du lịch');
+  await change('Tiêu đề *', 'Bài mới');
+  await change('Nội dung *', 'Nội dung');
+  await press('Gửi bài chờ duyệt');
+  expect(text()).toContain('Đã lưu tên danh mục "Du lịch" nhưng chưa xác nhận được');
+  expect(postApi.create).not.toHaveBeenCalled();
+  jest.mocked(categoryApi.list).mockResolvedValue([category, second]);
+  await press('Gửi bài chờ duyệt');
+  expect(categoryApi.create).toHaveBeenCalledTimes(1);
+  expect(postApi.create).toHaveBeenCalledWith(expect.objectContaining({ category_id: 6 }));
+});
+
+test('removing the proposal requires choosing a category again', async () => {
+  await render();
+  await propose('Du lịch');
+  await tap('Bỏ danh mục đề xuất');
+  await change('Tiêu đề *', 'Bài mới');
+  await change('Nội dung *', 'Nội dung');
+  await press('Gửi bài chờ duyệt');
+  expect(text()).toContain('Vui lòng chọn danh mục');
+  expect(categoryApi.create).not.toHaveBeenCalled();
 });
 
 test('shows backend failure and preserves the draft', async () => {

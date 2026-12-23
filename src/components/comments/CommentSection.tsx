@@ -1,11 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import type { Comment } from '../../api/comment.models';
 import { errorMessage } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import { useCommentSocket } from '../../hooks/useCommentSocket';
 import { useComments } from '../../hooks/useComments';
-import type { SocketStatus } from '../../socket/socket.models';
 import { ListSkeleton } from '../../design/Skeleton';
 import {
   ev,
@@ -16,20 +22,12 @@ import {
 } from '../../design/tokens';
 import { Icon, Notice, TextButton } from '../ui';
 import { ReasonSheet } from '../feed/ReasonSheet';
-import { CommentComposer, COMMENT_MAX_LENGTH } from './CommentComposer';
+import {
+  CommentComposer,
+  COMMENT_MAX_LENGTH,
+  type ComposerTarget,
+} from './CommentComposer';
 import { CommentItem } from './CommentItem';
-
-const SOCKET_STATUS_META: Partial<
-  Record<SocketStatus, { label: string; tone: 'muted' | 'ok' | 'warn' }>
-> = {
-  connecting: { label: 'Đang kết nối realtime...', tone: 'muted' },
-  connected: { label: 'Đã kết nối realtime', tone: 'ok' },
-  reconnecting: { label: 'Đang kết nối lại...', tone: 'warn' },
-  unavailable: {
-    label: 'Realtime tạm thời không khả dụng — vẫn có thể sử dụng bình luận.',
-    tone: 'warn',
-  },
-};
 
 export function CommentSection({
   postId,
@@ -37,25 +35,29 @@ export function CommentSection({
   commentLocked,
   refreshKey = 0,
   onCountChange,
+  onSignIn,
 }: {
   postId: number;
   postAuthorId?: number | null;
   commentLocked: boolean;
   refreshKey?: number;
   onCountChange?: (count: number) => void;
+  /** Guests: open sign-in so they can comment. */
+  onSignIn?: () => void;
 }) {
   const { state } = useAuth();
-  const viewerId = state.status === 'signedIn' ? state.user.id : null;
+  const viewer = state.status === 'signedIn' ? state.user : null;
+  const viewerId = viewer ? viewer.id : null;
   const isAdmin = state.status === 'signedIn' && state.user.role === 'admin';
   const comments = useComments(postId);
-  const socketStatus = useCommentSocket(postId, {
+  // Realtime updates keep working; the connection state is not shown to readers.
+  useCommentSocket(postId, {
     onNewComment: comments.handleNewComment,
     onUpdateComment: comments.handleUpdateComment,
     onDeleteComment: comments.handleDeleteComment,
     onShowComment: comments.handleShowComment,
     onReconnectSync: comments.syncFromRealtime,
   });
-  const statusMeta = SOCKET_STATUS_META[socketStatus];
   const [draft, setDraft] = useState('');
   const [target, setTarget] = useState<Comment | null>(null);
   const [editing, setEditing] = useState<Comment | null>(null);
@@ -142,47 +144,98 @@ export function CommentSection({
       },
     ]);
 
-  const toneColor =
-    statusMeta?.tone === 'ok'
-      ? ev.success
-      : statusMeta?.tone === 'warn'
-      ? ev.amber
-      : ev.soft;
+  // Replies and edits open the composer right under the comment they act on.
+  const inlineFor = editing ?? target;
+  // If the target disappears (deleted elsewhere), fall back to the top composer.
+  const inlineMode =
+    viewer !== null &&
+    inlineFor !== null &&
+    containsComment(comments.items, inlineFor.id);
+  const composer = (mode: ComposerTarget) =>
+    viewer ? (
+      <CommentComposer
+        value={draft}
+        onChange={setDraft}
+        onSubmit={submit}
+        onCancel={clearMode}
+        target={mode}
+        busy={comments.busy}
+        disabled={commentLocked && !editing}
+        viewerName={viewer.name}
+        viewerAvatar={viewer.avatar}
+      />
+    ) : null;
+  const renderInline = (comment: Comment) =>
+    inlineMode && inlineFor && String(inlineFor.id) === String(comment.id)
+      ? composer(
+          editing
+            ? { kind: 'edit' }
+            : { kind: 'reply', name: comment.authorName },
+        )
+      : null;
+
   return (
     <View style={styles.section}>
       <View style={styles.headerRow}>
-        <Text
+        <View
+          style={styles.titleRow}
+          accessible
           accessibilityRole="header"
-          maxFontSizeMultiplier={HEADING_FONT_SCALE}
-          style={text.headline}
+          accessibilityLabel={
+            comments.count !== null
+              ? `Bình luận (${comments.count})`
+              : 'Bình luận'
+          }
         >
-          {comments.count !== null
-            ? `Bình luận (${comments.count})`
-            : 'Bình luận'}
-        </Text>
+          <Text
+            maxFontSizeMultiplier={HEADING_FONT_SCALE}
+            style={text.headline}
+          >
+            Bình luận
+          </Text>
+          {comments.count !== null && (
+            <Text
+              maxFontSizeMultiplier={HEADING_FONT_SCALE}
+              style={styles.titleCount}
+            >
+              {String(comments.count)}
+            </Text>
+          )}
+        </View>
         {comments.hasLoaded && comments.count === null && (
           <Text
             style={text.caption}
           >{`Đã tải ${comments.loadedRoots}/${comments.total} bình luận gốc`}</Text>
         )}
-        {statusMeta && (
-          <View
-            style={styles.status}
-            accessible
-            accessibilityLabel={`Trạng thái kết nối: ${statusMeta.label}`}
-          >
-            <View style={[styles.dot, { backgroundColor: toneColor }]} />
-            <Text
-              style={[
-                styles.statusText,
-                { color: statusMeta.tone === 'muted' ? ev.muted : toneColor },
-              ]}
-            >
-              {statusMeta.label}
-            </Text>
-          </View>
-        )}
       </View>
+      {viewerId === null ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Đăng nhập để bình luận"
+          accessibilityHint="Bạn cần tài khoản để bình luận và trả lời."
+          onPress={() => onSignIn?.()}
+          style={({ pressed }) => [
+            styles.guest,
+            pressed && styles.guestPressed,
+          ]}
+        >
+          <Icon name="message-circle" size={18} color={ev.muted} />
+          <Text style={styles.guestText} numberOfLines={1}>
+            Đăng nhập để bình luận
+          </Text>
+          <Icon name="chevron-right" size={18} color={ev.soft} />
+        </Pressable>
+      ) : !commentLocked && !inlineMode ? (
+        composer(null)
+      ) : null}
+      {commentLocked && (
+        <View style={styles.infoRow}>
+          <Icon name="lock" size={16} color={ev.muted} />
+          <Text style={styles.infoText}>
+            Bình luận đã bị khóa cho bài viết này.
+          </Text>
+        </View>
+      )}
       {comments.mode === 'initial' && (
         <ListSkeleton variant="comment" count={2} label="Đang tải bình luận" />
       )}
@@ -199,10 +252,9 @@ export function CommentSection({
       {comments.mode !== 'initial' &&
         comments.items.length === 0 &&
         !comments.error && (
-          <View style={styles.empty}>
-            <Icon name="message-circle" size={20} color={ev.accent} />
-            <Text style={styles.emptyText}>Chưa có bình luận.</Text>
-          </View>
+          <Text style={styles.emptyText}>
+            Chưa có bình luận. Hãy là người đầu tiên.
+          </Text>
         )}
       {comments.items.map(comment => (
         <CommentItem
@@ -226,6 +278,7 @@ export function CommentSection({
           onDelete={remove}
           onHide={toggleHide}
           onReport={setReporting}
+          renderInline={renderInline}
         />
       ))}
       {comments.mode === 'more' && (
@@ -247,36 +300,6 @@ export function CommentSection({
       {comments.mode === 'refresh' && (
         <Text style={text.caption}>Đang cập nhật bình luận...</Text>
       )}
-      {commentLocked && (
-        <View style={styles.infoRow}>
-          <Icon name="lock" size={16} color={ev.muted} />
-          <Text style={styles.infoText}>
-            Bình luận đã bị khóa cho bài viết này.
-          </Text>
-        </View>
-      )}
-      {viewerId === null ? (
-        <View style={styles.infoRow}>
-          <Icon name="log-in" size={16} color={ev.muted} />
-          <Text style={styles.infoText}>Đăng nhập để bình luận.</Text>
-        </View>
-      ) : !commentLocked || editing ? (
-        <CommentComposer
-          value={draft}
-          onChange={setDraft}
-          onSubmit={submit}
-          onCancel={clearMode}
-          target={
-            editing
-              ? 'Đang sửa bình luận'
-              : target
-              ? `Đang trả lời ${target.authorName}`
-              : null
-          }
-          busy={comments.busy}
-          disabled={commentLocked && !editing}
-        />
-      ) : null}
       {actionError ? <Notice message={actionError} /> : null}
       <ReasonSheet
         visible={reporting !== null}
@@ -297,27 +320,39 @@ export function CommentSection({
     </View>
   );
 }
+function containsComment(items: Comment[], id: Comment['id']): boolean {
+  return items.some(
+    item => String(item.id) === String(id) || containsComment(item.replies, id),
+  );
+}
+
 const styles = StyleSheet.create({
   section: { gap: space.sm, marginTop: space.md, paddingBottom: space.lg },
-  headerRow: { gap: space.xxs, marginBottom: space.xxs },
-  status: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  dot: { width: 7, height: 7, borderRadius: 4 },
-  statusText: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: '500',
-    flexShrink: 1,
+  headerRow: { gap: space.xxs },
+  titleRow: { flexDirection: 'row', alignItems: 'baseline', gap: space.xs },
+  titleCount: {
+    ...StyleSheet.flatten(text.headline),
+    fontWeight: '400',
+    color: ev.muted,
   },
-  errorBox: { gap: space.xxs },
-  empty: {
+  guest: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.sm,
-    padding: space.md,
-    borderRadius: radius.md,
-    backgroundColor: ev.violetWash,
+    gap: space.xs,
+    paddingHorizontal: space.md,
+    borderRadius: radius.lg,
+    backgroundColor: ev.neutralBg,
   },
-  emptyText: { ...StyleSheet.flatten(text.body), color: ev.muted },
+  guestPressed: { backgroundColor: ev.hairline },
+  guestText: { flex: 1, fontSize: 16, lineHeight: 22, color: ev.muted },
+  errorBox: { gap: space.xxs },
+  emptyText: {
+    fontSize: 15,
+    lineHeight: 20,
+    color: ev.muted,
+    paddingVertical: space.sm,
+  },
   more: { paddingVertical: space.sm },
   loadMore: { alignItems: 'center' },
   infoRow: {

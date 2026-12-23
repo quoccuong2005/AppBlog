@@ -4,7 +4,8 @@ import { notificationsApi } from '../api/notifications.api';
 
 const REFRESH_INTERVAL_MS = 30_000;
 
-export function useUnreadNotifications() {
+/** Unread count for the tab badge; `enabled` is false for guests. */
+export function useUnreadNotifications(enabled = true) {
   const [unread, setUnread] = useState(0);
   const active = useRef(false);
   const request = useRef<AbortController | null>(null);
@@ -33,6 +34,10 @@ export function useUnreadNotifications() {
   }, []);
 
   useEffect(() => {
+    if (!enabled) {
+      setUnread(0);
+      return;
+    }
     let timer: ReturnType<typeof setInterval> | undefined;
 
     function stop() {
@@ -60,7 +65,7 @@ export function useUnreadNotifications() {
       subscription.remove();
       stop();
     };
-  }, [refresh]);
+  }, [enabled, refresh]);
 
   return {
     unread,

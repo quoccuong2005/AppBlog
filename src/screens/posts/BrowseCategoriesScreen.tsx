@@ -11,6 +11,7 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { errorMessage } from '../../api/client';
 import { feedApi } from '../../api/feed.api';
+import { isListedCategory } from '../../api/category.api';
 import type { FeedCategory } from '../../api/feed.models';
 import { LoadingRows } from '../../components/LoadingRows';
 import {
@@ -51,7 +52,8 @@ export function BrowseCategoriesScreen({
     try {
       const list = await feedApi.categories(controller.signal);
       if (!controller.signal.aborted) {
-        setCategories(list);
+        // Danh mục chỉ được coi là đã tạo khi có bài được Admin duyệt.
+        setCategories(list.filter(isListedCategory));
         setError('');
       }
     } catch (failure) {
@@ -65,19 +67,7 @@ export function BrowseCategoriesScreen({
     }
   }, []);
 
-  // Categories with posts first; the original order is kept inside each group.
-  const sorted = useMemo(
-    () =>
-      (categories ?? [])
-        .map((category, index) => ({ category, index }))
-        .sort(
-          (a, b) =>
-            Number(b.category.post_count > 0) -
-              Number(a.category.post_count > 0) || a.index - b.index,
-        )
-        .map(entry => entry.category),
-    [categories],
-  );
+  const sorted = useMemo(() => categories ?? [], [categories]);
   const totalPosts = sorted.reduce((sum, c) => sum + c.post_count, 0);
   const subtitle =
     categories && categories.length > 0
@@ -123,7 +113,7 @@ export function BrowseCategoriesScreen({
             <EmptyState
               icon="grid"
               title="Chưa có chuyên mục"
-              detail="Chuyên mục sẽ xuất hiện khi có người tạo trong lúc viết bài."
+              detail="Chuyên mục sẽ xuất hiện khi có bài viết được Admin duyệt."
             />
           )
         }
@@ -136,7 +126,6 @@ export function BrowseCategoriesScreen({
           />
         }
         renderItem={({ item, index }) => {
-          const empty = item.post_count === 0;
           return (
             <FadeIn index={index}>
               <Pressable
@@ -153,7 +142,7 @@ export function BrowseCategoriesScreen({
                 <View style={styles.rowText}>
                   <Text
                     maxFontSizeMultiplier={HEADING_FONT_SCALE}
-                    style={[text.body, empty && styles.nameEmpty]}
+                    style={text.body}
                   >
                     {item.name}
                   </Text>
@@ -167,7 +156,7 @@ export function BrowseCategoriesScreen({
                   maxFontSizeMultiplier={COMPACT_FONT_SCALE}
                   style={styles.count}
                 >
-                  {empty ? 'Chưa có bài' : item.post_count}
+                  {item.post_count}
                 </Text>
                 <Icon name="chevron-right" size={18} color="#C4C4C7" />
               </Pressable>
@@ -194,7 +183,6 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.55 },
   rowText: { flex: 1, gap: 2 },
-  nameEmpty: { color: ev.muted },
   count: {
     fontSize: 17,
     color: ev.muted,

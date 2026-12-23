@@ -1,14 +1,19 @@
 // [TV2] Lớp API feed + kiểm duyệt: tham số gửi đi và chuẩn hoá dữ liệu trả về.
-jest.mock('../src/api/client', () => ({
-  apiClient: {
+jest.mock('../src/api/client', () => {
+  const apiClient = {
     get: jest.fn(),
     post: jest.fn(),
     patch: jest.fn(),
     delete: jest.fn(),
-  },
-  errorMessage: () => 'err',
-  statusOf: () => undefined,
-}));
+  };
+  return {
+    apiClient,
+    // Public reads use the same mock (signed-in path).
+    readClient: () => apiClient,
+    errorMessage: () => 'err',
+    statusOf: () => undefined,
+  };
+});
 
 import { adminPostApi } from '../src/api/adminPost.api';
 import { apiClient } from '../src/api/client';

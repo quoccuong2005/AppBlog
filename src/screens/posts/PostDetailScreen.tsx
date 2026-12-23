@@ -16,6 +16,7 @@ import { errorMessage, statusOf } from '../../api/client';
 import { feedApi } from '../../api/feed.api';
 import type { FeedPost, PostStatus } from '../../api/feed.models';
 import { useAuth } from '../../auth/AuthContext';
+import { useRequireSignIn } from '../../auth/useRequireSignIn';
 import {
   ActionSheet,
   type SheetAction,
@@ -74,6 +75,7 @@ export function PostDetailScreen({
   const { slug, postId, fallbackPost } = route.params;
   const { width } = useWindowDimensions();
   const { state } = useAuth();
+  const requireSignIn = useRequireSignIn();
   const isAdmin = state.user?.role === 'admin';
 
   const [post, setPost] = useState<FeedPost | null>(null);
@@ -137,7 +139,11 @@ export function PostDetailScreen({
 
   // ---- Like với Optimistic UI ----
   const onLike = async () => {
-    if (!post || likeBusy.current) {
+    if (
+      !post ||
+      likeBusy.current ||
+      !requireSignIn('Đăng nhập để thích bài viết.')
+    ) {
       return;
     }
     likeBusy.current = true;
@@ -460,6 +466,7 @@ export function PostDetailScreen({
             postAuthorId={post.author_id}
             commentLocked={post.comment_locked}
             refreshKey={commentsRefreshKey}
+            onSignIn={() => requireSignIn('Đăng nhập để bình luận.')}
             onCountChange={count =>
               setPost(current =>
                 current && current.comment_count !== count
@@ -527,7 +534,11 @@ export function PostDetailScreen({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Báo cáo bài viết"
-          onPress={() => setReportOpen(true)}
+          onPress={() => {
+            if (requireSignIn('Đăng nhập để báo cáo bài viết.')) {
+              setReportOpen(true);
+            }
+          }}
           hitSlop={4}
           style={({ pressed }) => [styles.tool, pressed && styles.pressed]}
         >

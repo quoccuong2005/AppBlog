@@ -4,6 +4,7 @@ import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { feedApi } from '../../api/feed.api';
+import { isListedCategory } from '../../api/category.api';
 import type {
   CategoryRef,
   FeedCategory,
@@ -53,7 +54,9 @@ export function HomeFeedScreen() {
       const controller = new AbortController();
       feedApi
         .categories(controller.signal)
-        .then(list => {
+        .then(all => {
+          // Chỉ hiện danh mục đã có bài được Admin duyệt.
+          const list = all.filter(isListedCategory);
           setCategories(list);
           // Danh mục đang chọn không còn -> quay về "Tất cả".
           setSelected(current =>

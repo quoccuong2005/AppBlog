@@ -1,18 +1,23 @@
-import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Comment } from '../../api/comment.models';
 import type { EntityId } from '../../api/models';
 import { FadeIn } from '../../design/Motion';
-import { ev, space, text } from '../../design/tokens';
+import { ev, space } from '../../design/tokens';
 import { timeAgo } from '../../utils/postFormat';
+import { ActionSheet, type SheetAction } from '../feed/ActionSheet';
 import { Avatar, Icon, TextButton } from '../ui';
 
 /**
  * Backend d20f099 allows replies at any depth. Indentation stops after this many
  * levels so deep threads keep a readable width on iPhone; deeper replies stay
- * in the thread and name the replied-to author.
+ * in the thread and start with an @mention of the replied-to author.
  */
-export const MAX_INDENT_DEPTH = 3;
+export const MAX_INDENT_DEPTH = 2;
+
+const ROOT_AVATAR = 34;
+const REPLY_AVATAR = 26;
+const AVATAR_GAP = 10;
 
 export function CommentItem({
   comment,
@@ -28,6 +33,7 @@ export function CommentItem({
   onDelete,
   onHide,
   onReport,
+  renderInline,
 }: {
   comment: Comment;
   viewerId: EntityId | null;
@@ -42,7 +48,10 @@ export function CommentItem({
   onDelete: (comment: Comment) => void;
   onHide: (comment: Comment) => void;
   onReport: (comment: Comment) => void;
+  /** Content shown right under this comment (the reply / edit composer). */
+  renderInline?: (comment: Comment) => React.ReactNode;
 }) {
+  const [menuOpen, setMenuOpen] = useState(false);
   const own =
     viewerId !== null &&
     comment.authorId !== null &&
@@ -53,97 +62,128 @@ export function CommentItem({
     String(viewerId) === String(postAuthorId);
   // PATCH /comments/:id/hide: comment author, post author or admin (contract d20f099).
   const canHide = viewerId !== null && (own || postOwner || isAdmin);
-  const indentStyle =
-    depth === 0
-      ? null
-      : depth <= MAX_INDENT_DEPTH
-      ? styles.reply
-      : styles.replyFlat;
   const isPostAuthor =
     postAuthorId !== null &&
     comment.authorId !== null &&
     String(postAuthorId) === String(comment.authorId);
+  const canReply = !locked && viewerId !== null && !comment.hidden;
+
+  // Secondary actions live in the "…" menu; the rules match the old action row.
+  const actions: SheetAction[] = [];
+  if (own && !comment.hidden)
+    actions.push({
+      key: 'edit',
+      label: 'Sửa',
+      icon: 'edit-2',
+      onPress: () => onEdit(comment),
+    });
+  if (canHide)
+    actions.push({
+      key: 'hide',
+      label: comment.hidden ? 'Hiện' : 'Ẩn',
+      icon: comment.hidden ? 'eye' : 'eye-off',
+      onPress: () => onHide(comment),
+    });
+  if (viewerId !== null && !own && !comment.hidden)
+    actions.push({
+      key: 'report',
+      label: 'Báo cáo',
+      icon: 'flag',
+      onPress: () => onReport(comment),
+    });
+  if (own)
+    actions.push({
+      key: 'delete',
+      label: 'Xóa',
+      icon: 'trash-2',
+      destructive: true,
+      onPress: () => onDelete(comment),
+    });
+
+  const avatarSize = depth === 0 ? ROOT_AVATAR : REPLY_AVATAR;
+  const indentStyle =
+    depth === 0
+      ? null
+      : depth <= MAX_INDENT_DEPTH
+      ? depth === 1
+        ? styles.replyFirst
+        : styles.replyDeep
+      : styles.replyFlat;
+  const mention = depth >= 2 && replyToName ? `@${replyToName} ` : null;
+  const time = timeAgo(comment.createdAt);
 
   return (
     // New comments (including realtime ones) fade in once when they mount.
     <FadeIn offset={6}>
-      <View style={[depth === 0 ? styles.card : styles.nested, indentStyle]}>
-        <View style={styles.header}>
+      {actions.length > 0 && (
+        <ActionSheet
+          visible={menuOpen}
+          title={`Bình luận của ${comment.authorName}`}
+          actions={actions}
+          onClose={() => setMenuOpen(false)}
+        />
+      )}
+      <View style={[depth === 0 ? styles.root : styles.nested, indentStyle]}>
+        <View style={styles.row}>
           <Avatar
             name={comment.authorName}
             uri={comment.authorAvatar}
-            size={depth === 0 ? 36 : 30}
+            size={avatarSize}
           />
-          <View style={styles.grow}>
-            <View style={styles.nameRow}>
-              <Text style={text.label} numberOfLines={1}>
+          <View style={styles.main}>
+            <View style={styles.headRow}>
+              <Text style={styles.name} numberOfLines={1}>
                 {comment.authorName}
               </Text>
-              {isPostAuthor && <Text style={styles.authorTag}>Tác giả</Text>}
+              {isPostAuthor && <Text style={styles.authorTag}>· Tác giả</Text>}
+              {time ? (
+                <Text style={styles.meta} numberOfLines={1}>
+                  {`· ${time}`}
+                </Text>
+              ) : null}
+              <View style={styles.headSpacer} />
+              {actions.length > 0 && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Tùy chọn bình luận của ${comment.authorName}`}
+                  accessibilityState={{ disabled: busy }}
+                  disabled={busy}
+                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 8 }}
+                  onPress={() => setMenuOpen(true)}
+                  style={({ pressed }) => [
+                    styles.more,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Icon name="more-horizontal" size={18} color={ev.soft} />
+                </Pressable>
+              )}
             </View>
-            <Text style={styles.time}>{timeAgo(comment.createdAt)}</Text>
+            {comment.hidden ? (
+              <View style={styles.hiddenRow}>
+                <Icon name="eye-off" size={14} color={ev.soft} />
+                <Text style={styles.hidden}>Bình luận đã bị ẩn.</Text>
+              </View>
+            ) : (
+              <Text style={styles.body}>
+                {mention ? <Text style={styles.mention}>{mention}</Text> : null}
+                <Text>{comment.content}</Text>
+              </Text>
+            )}
+            {canReply && (
+              <View style={styles.replyAction}>
+                <TextButton
+                  label="Trả lời"
+                  tone="muted"
+                  accessibilityLabel={`Trả lời ${comment.authorName}`}
+                  disabled={busy}
+                  onPress={() => onReply(comment)}
+                />
+              </View>
+            )}
           </View>
         </View>
-        {depth > 0 && replyToName && (
-          <View style={styles.replyTo}>
-            <Icon name="corner-down-right" size={13} color={ev.soft} />
-            <Text style={styles.replyToText}>{`Trả lời ${replyToName}`}</Text>
-          </View>
-        )}
-        {comment.hidden ? (
-          <View style={styles.hiddenRow}>
-            <Icon name="eye-off" size={14} color={ev.soft} />
-            <Text style={styles.hidden}>Bình luận đã bị ẩn.</Text>
-          </View>
-        ) : (
-          <Text style={styles.body}>{comment.content}</Text>
-        )}
-        <View style={styles.actions}>
-          {!locked && viewerId !== null && !comment.hidden && (
-            <TextButton
-              label="Trả lời"
-              icon="corner-up-left"
-              disabled={busy}
-              onPress={() => onReply(comment)}
-            />
-          )}
-          {own && !comment.hidden && (
-            <TextButton
-              label="Sửa"
-              icon="edit-2"
-              tone="muted"
-              disabled={busy}
-              onPress={() => onEdit(comment)}
-            />
-          )}
-          {own && (
-            <TextButton
-              label="Xóa"
-              icon="trash-2"
-              tone="danger"
-              disabled={busy}
-              onPress={() => onDelete(comment)}
-            />
-          )}
-          {canHide && (
-            <TextButton
-              label={comment.hidden ? 'Hiện' : 'Ẩn'}
-              icon={comment.hidden ? 'eye' : 'eye-off'}
-              tone="muted"
-              disabled={busy}
-              onPress={() => onHide(comment)}
-            />
-          )}
-          {viewerId !== null && !own && !comment.hidden && (
-            <TextButton
-              label="Báo cáo"
-              icon="flag"
-              tone="muted"
-              disabled={busy}
-              onPress={() => onReport(comment)}
-            />
-          )}
-        </View>
+        {renderInline?.(comment)}
         {comment.replies.map(reply => (
           <CommentItem
             key={String(reply.id)}
@@ -160,6 +200,7 @@ export function CommentItem({
             onDelete={onDelete}
             onHide={onHide}
             onReport={onReport}
+            renderInline={renderInline}
           />
         ))}
       </View>
@@ -168,45 +209,57 @@ export function CommentItem({
 }
 
 const styles = StyleSheet.create({
-  card: {
-    gap: space.xs,
-    paddingTop: space.md,
-    paddingBottom: space.xxs,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: ev.line,
+  root: { paddingTop: space.md },
+  nested: { paddingTop: space.sm },
+  // Replies start under the parent's text column (avatar + gap), no rail.
+  replyFirst: { marginLeft: ROOT_AVATAR + AVATAR_GAP },
+  replyDeep: { marginLeft: REPLY_AVATAR + AVATAR_GAP },
+  replyFlat: { marginLeft: 0 },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: AVATAR_GAP },
+  main: { flex: 1, minWidth: 0 },
+  headRow: { flexDirection: 'row', alignItems: 'center', gap: space.xxs },
+  // The name gives way first so the role and time always stay visible.
+  name: {
+    flexShrink: 1,
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '600',
+    color: ev.ink,
   },
-  nested: { gap: space.xs, paddingTop: space.sm },
-  reply: {
-    marginLeft: space.md,
-    paddingLeft: space.sm,
-    borderLeftWidth: 2,
-    borderLeftColor: ev.lavender,
-  },
-  replyFlat: { marginLeft: 0, paddingLeft: 0 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  grow: { flex: 1 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   authorTag: {
-    fontSize: 11,
-    lineHeight: 15,
-    fontWeight: '700',
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '600',
     color: ev.accentDark,
-    backgroundColor: ev.lavender,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 6,
-    overflow: 'hidden',
   },
-  time: { ...StyleSheet.flatten(text.caption), color: ev.soft },
-  replyTo: { flexDirection: 'row', alignItems: 'center', gap: space.xxs },
-  replyToText: { fontSize: 13, lineHeight: 18, color: ev.soft },
-  body: { ...StyleSheet.flatten(text.body) },
-  hiddenRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  hidden: { fontSize: 15, lineHeight: 22, fontStyle: 'italic', color: ev.soft },
-  actions: {
+  meta: { flexShrink: 0, fontSize: 15, lineHeight: 20, color: ev.muted },
+  headSpacer: { flex: 1 },
+  more: {
+    width: 28,
+    height: 24,
+    marginRight: -4,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pressed: { backgroundColor: ev.pressedOverlay },
+  body: {
+    marginTop: 2,
+    fontSize: 16,
+    lineHeight: 22,
+    color: ev.ink,
+  },
+  mention: { fontWeight: '600', color: ev.accentDark },
+  hiddenRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    columnGap: space.md,
+    alignItems: 'center',
+    gap: space.xs,
+    marginTop: 2,
+  },
+  hidden: { fontSize: 15, lineHeight: 22, fontStyle: 'italic', color: ev.soft },
+  replyAction: {
+    alignSelf: 'flex-start',
+    marginTop: space.xxs,
     marginLeft: -2,
   },
 });

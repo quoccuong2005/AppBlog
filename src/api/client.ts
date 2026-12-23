@@ -77,6 +77,15 @@ export async function endSession() {
   return old;
 }
 
+/**
+ * Client for public reads (feed, post detail, categories). Signed in, it is
+ * `apiClient`, so the server can add per-user fields such as `is_liked`;
+ * as a guest it is `publicClient`, with no token and no refresh.
+ */
+export function readClient() {
+  return session ? apiClient : publicClient;
+}
+
 export function subscribeToSessionInvalidation(listener: () => void) {
   invalidationListeners.add(listener);
   return () => {

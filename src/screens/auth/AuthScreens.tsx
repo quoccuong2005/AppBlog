@@ -56,6 +56,9 @@ export function LoginScreen({ navigation, route }: Props<'Login'>) {
   const [password, setPassword] = useState('');
   const [needsVerification, setNeedsVerification] = useState(false);
   const prefilledEmail = route.params?.email;
+  // Opened from the app as a guest: the sheet can close without signing in.
+  const root = navigation.getParent();
+  const close = root?.canGoBack() ? () => root.goBack() : undefined;
 
   useEffect(() => {
     if (prefilledEmail) {
@@ -81,7 +84,12 @@ export function LoginScreen({ navigation, route }: Props<'Login'>) {
   }
 
   return (
-    <AuthFrame cover title="Đăng nhập" detail="Dùng tài khoản Blog của bạn.">
+    <AuthFrame
+      cover
+      title="Đăng nhập"
+      detail={route.params?.reason ?? 'Dùng tài khoản Blog của bạn.'}
+      onClose={close}
+    >
       <View style={styles.form}>
         <EmailField
           value={email}

@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, type ComponentType } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
 import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -13,6 +13,10 @@ import {
   TextButton,
   type IconName,
 } from '../components/ui';
+import {
+  SignInPrompt,
+  type SignInPromptCopy,
+} from '../components/SignInPrompt';
 import { useReducedMotion } from '../design/useReducedMotion';
 import { tabScreenOptions } from './tabOptions';
 import {
@@ -87,8 +91,43 @@ function AuthNavigator() {
   );
 }
 
+/** A tab that needs an account: guests see a sign-in prompt instead. */
+function signedInOnly(Component: ComponentType, prompt: SignInPromptCopy) {
+  return function SignedInOnly() {
+    const { state } = useAuth();
+    return state.status === 'signedIn' ? (
+      <Component />
+    ) : (
+      <SignInPrompt {...prompt} />
+    );
+  };
+}
+
+const CreateTab = signedInOnly(CreatePostScreen, {
+  title: 'Viết bài',
+  icon: 'edit-3',
+  heading: 'Đăng nhập để viết bài',
+  detail:
+    'Bài viết được lưu vào tài khoản của bạn và gửi cho quản trị viên duyệt.',
+});
+const ProfileTab = signedInOnly(UserProfileScreen, {
+  title: 'Cá nhân',
+  icon: 'user',
+  heading: 'Bạn đang xem với tư cách khách',
+  detail:
+    'Đăng nhập để thích bài viết, bình luận, viết bài và theo dõi bài của bạn.',
+});
+const NOTIFICATIONS_PROMPT: SignInPromptCopy = {
+  title: 'Thông báo',
+  icon: 'bell',
+  heading: 'Đăng nhập để nhận thông báo',
+  detail: 'Biết ngay khi bài của bạn được duyệt hoặc có người bình luận.',
+};
+
 function MainTabs() {
-  const { unread, refreshAfterRead } = useUnreadNotifications();
+  const { state } = useAuth();
+  const signedIn = state.status === 'signedIn';
+  const { unread, refreshAfterRead } = useUnreadNotifications(signedIn);
   const badge = unread > 99 ? '99+' : unread || undefined;
   const reduced = useReducedMotion();
   const screenOptions = useMemo(
@@ -110,7 +149,7 @@ function MainTabs() {
       />
       <Tab.Screen
         name="Create"
-        component={CreatePostScreen}
+        component={CreateTab}
         options={{ title: 'Viết bài' }}
       />
       <Tab.Screen
@@ -124,13 +163,17 @@ function MainTabs() {
             : undefined,
         }}
       >
-        {() => (
-          <NotificationsScreen unread={unread} onRead={refreshAfterRead} />
-        )}
+        {() =>
+          signedIn ? (
+            <NotificationsScreen unread={unread} onRead={refreshAfterRead} />
+          ) : (
+            <SignInPrompt {...NOTIFICATIONS_PROMPT} />
+          )
+        }
       </Tab.Screen>
       <Tab.Screen
         name="Profile"
-        component={UserProfileScreen}
+        component={ProfileTab}
         options={{ title: 'Cá nhân' }}
       />
     </Tab.Navigator>
@@ -193,25 +236,36 @@ export function RootNavigator() {
               component={ChangePasswordScreen}
             />
           </>
-        ) : state.status === 'signedIn' ? (
+        ) : (
+          // Readers and guests share the tabs and every reading screen.
+          // Screens that change account data exist only when signed in; a
+          // guest gets the sign-in sheet instead, which closes after sign-in.
           <>
             <Root.Screen name="Main" component={MainTabs} />
-            <Root.Screen name="EditProfile" component={EditProfileScreen} />
-            <Root.Screen name="AuthorProfile" component={AuthorProfileScreen} />
-            <Root.Screen name="EditPost" component={EditPostScreen} />
-            <Root.Screen name="MyPosts" component={MyPostsScreen} />
-            <Root.Screen name="LikedPosts" component={LikedPostsScreen} />
-            <Root.Screen
-              name="ChangePassword"
-              component={ChangePasswordScreen}
-            />
             {/* [TV2] */}
             <Root.Screen name="PostDetail" component={PostDetailScreen} />
             <Root.Screen name="CategoryPosts" component={CategoryPostsScreen} />
             <Root.Screen name="Search" component={SearchScreen} />
+            <Root.Screen name="AuthorProfile" component={AuthorProfileScreen} />
+            {state.status === 'signedIn' ? (
+              <>
+                <Root.Screen name="EditProfile" component={EditProfileScreen} />
+                <Root.Screen name="EditPost" component={EditPostScreen} />
+                <Root.Screen name="MyPosts" component={MyPostsScreen} />
+                <Root.Screen name="LikedPosts" component={LikedPostsScreen} />
+                <Root.Screen
+                  name="ChangePassword"
+                  component={ChangePasswordScreen}
+                />
+              </>
+            ) : (
+              <Root.Screen
+                name="Auth"
+                component={AuthNavigator}
+                options={{ presentation: 'modal' }}
+              />
+            )}
           </>
-        ) : (
-          <Root.Screen name="Auth" component={AuthNavigator} />
         )}
       </Root.Navigator>
     </NavigationContainer>

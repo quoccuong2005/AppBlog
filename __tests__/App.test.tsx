@@ -8,7 +8,7 @@ import * as Keychain from 'react-native-keychain';
 import ReactTestRenderer from 'react-test-renderer';
 import Video from 'react-native-video';
 import App from '../App';
-import { apiClient, endSession } from '../src/api/client';
+import { apiClient, endSession, publicClient } from '../src/api/client';
 
 const textOf = (app: ReactTestRenderer.ReactTestInstance) =>
   app.findAllByType(Text).map(node => node.props.children);
@@ -43,18 +43,53 @@ async function pressTab(
   await ReactTestRenderer.act(async () => tab.props.onPress());
 }
 
+// Guests read through publicClient: answer with an empty feed, never the network.
+const originalPublicAdapter = publicClient.defaults.adapter;
+beforeEach(() => {
+  publicClient.defaults.adapter = async config => ({
+    data:
+      config.url === '/categories'
+        ? { categories: [] }
+        : { posts: [], total: 0, page: 1, limit: 10 },
+    config,
+    headers: {},
+    status: 200,
+    statusText: 'OK',
+  });
+});
+
 afterEach(async () => {
+  publicClient.defaults.adapter = originalPublicAdapter;
   await ReactTestRenderer.act(async () => mounted?.unmount());
   mounted = undefined;
   await endSession();
 });
 
-test('shows the login form without a saved session', async () => {
+test('guests open on the home feed and sign in only when needed', async () => {
   const app = await renderApp();
-  const visibleText = textOf(app.root);
-  expect(visibleText).toContain('Đăng nhập');
-  expect(visibleText).toContain('Tạo tài khoản');
-  expect(visibleText).not.toContain('Bảng quản trị');
+  const home = textOf(app.root);
+  expect(home).toContain('Trang chủ');
+  expect(home).toContain('Chưa có bài viết nào');
+  expect(home).not.toContain('Quên mật khẩu?');
+  expect(home).not.toContain('Kiểm duyệt');
+
+  // Account tabs explain why an account is needed instead of failing.
+  await pressTab(app, 'Cá nhân');
+  expect(textOf(app.root)).toContain('Bạn đang xem với tư cách khách');
+
+  const signIn = app.root.findAll(
+    node =>
+      node.props.accessibilityLabel === 'Đăng nhập' &&
+      typeof node.props.onPress === 'function',
+  )[0];
+  await ReactTestRenderer.act(async () => signIn.props.onPress());
+  const login = textOf(app.root);
+  expect(login).toContain('Quên mật khẩu?');
+  expect(login).toContain('Tạo tài khoản');
+  // The sign-in sheet can be closed to keep browsing.
+  expect(
+    app.root.findAll(node => node.props.accessibilityLabel === 'Đóng').length,
+  ).toBeGreaterThan(0);
 });
 
 test.each(['onEnd', 'onError'] as const)(
@@ -62,11 +97,11 @@ test.each(['onEnd', 'onError'] as const)(
   async event => {
     const app = await renderApp(true);
     expect(textOf(app.root)).toContain('Bỏ qua');
-    expect(textOf(app.root)).not.toContain('Đăng nhập');
+    expect(textOf(app.root)).not.toContain('Trang chủ');
     await ReactTestRenderer.act(async () =>
       app.root.findByType(Video).props[event](),
     );
-    expect(textOf(app.root)).toContain('Đăng nhập');
+    expect(textOf(app.root)).toContain('Trang chủ');
   },
 );
 
