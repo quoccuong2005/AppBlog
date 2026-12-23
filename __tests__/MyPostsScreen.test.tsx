@@ -7,11 +7,24 @@ import { categoryApi } from '../src/api/category.api';
 import { postApi } from '../src/api/post.api';
 import type { Category, Post } from '../src/api/content.models';
 import type { Page } from '../src/api/models';
-import { Button, Field } from '../src/components/ui';
+import { Button } from '../src/components/ui';
+import { ComposeField, SubmitAction } from '../src/components/PostForm';
 import type { RootStackParams } from '../src/navigation/types';
 import { CreatePostScreen } from '../src/screens/CreatePostScreen';
 import { EditPostScreen } from '../src/screens/EditPostScreen';
 import { MyPostsScreen } from '../src/screens/MyPostsScreen';
+
+// Compose screens show the writer's name; in the app they sit under AuthProvider.
+jest.mock('../src/auth/AuthContext', () => ({
+  ...jest.requireActual('../src/auth/AuthContext'),
+  useAuth: () => ({
+    state: {
+      status: 'signedIn',
+      user: { id: 1, name: 'Tác giả', email: '', role: 'user', avatar: null, bio: null },
+    },
+  }),
+}));
+
 
 const Stack = createNativeStackNavigator<RootStackParams>();
 
@@ -126,11 +139,13 @@ test('loads and renders my posts with category, status, reject reason and edit p
   expect(content).toContain('Thiếu ví dụ cụ thể');
   expect(content).toContain('Bài đã duyệt');
   expect(content).toContain('Bài đã ẩn');
-  expect(content).toContain('Danh mục: Technology');
+  expect(content).toContain('Technology');
 
-  const editButtons = tree.root
-    .findAllByType(Button)
-    .filter(node => node.props.label === 'Chỉnh sửa');
+  const editButtons = tree.root.findAll(
+    node =>
+      node.props.accessibilityLabel === 'Chỉnh sửa' &&
+      typeof node.props.onPress === 'function',
+  );
   expect(editButtons).toHaveLength(2);
 });
 
@@ -259,20 +274,22 @@ test('navigates to EditPost, submits rejected post, returns and refreshes list a
   jest.spyOn(postApi, 'update').mockResolvedValueOnce(updatedPost);
 
   await renderMyPosts();
-  const editButton = tree.root
-    .findAllByType(Button)
-    .find(node => node.props.label === 'Chỉnh sửa')!;
+  const editButton = tree.root.findAll(
+    node =>
+      node.props.accessibilityLabel === 'Chỉnh sửa' &&
+      typeof node.props.onPress === 'function',
+  )[0]!;
   await ReactTestRenderer.act(async () => editButton.props.onPress());
 
-  expect(text()).toContain('Chỉnh sửa bài viết');
+  expect(text()).toContain('Sửa bài');
   const contentField = tree.root
-    .findAllByType(Field)
+    .findAllByType(ComposeField)
     .find(node => node.props.label === 'Nội dung bài viết *')!;
   await ReactTestRenderer.act(async () =>
     contentField.props.onChangeText('Nội dung đã sửa'),
   );
   const saveButton = tree.root
-    .findAllByType(Button)
+    .findAllByType(SubmitAction)
     .find(node => node.props.label === 'Lưu thay đổi')!;
   await ReactTestRenderer.act(async () => saveButton.props.onPress());
 
@@ -311,10 +328,10 @@ test('creates post and navigates to MyPosts showing the new pending post', async
   });
 
   const titleField = tree.root
-    .findAllByType(Field)
+    .findAllByType(ComposeField)
     .find(node => node.props.label === 'Tiêu đề *')!;
   const contentField = tree.root
-    .findAllByType(Field)
+    .findAllByType(ComposeField)
     .find(node => node.props.label === 'Nội dung *')!;
   const techOption = tree.root.findAllByProps({
     accessibilityLabel: 'Chọn danh mục Technology',
@@ -329,7 +346,7 @@ test('creates post and navigates to MyPosts showing the new pending post', async
   await ReactTestRenderer.act(async () => techOption.props.onPress());
 
   const submitButton = tree.root
-    .findAllByType(Button)
+    .findAllByType(SubmitAction)
     .find(node => node.props.label === 'Gửi bài chờ duyệt')!;
   await ReactTestRenderer.act(async () => submitButton.props.onPress());
 

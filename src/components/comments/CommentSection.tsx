@@ -20,6 +20,7 @@ import {
   space,
   text,
 } from '../../design/tokens';
+import { spacing } from '../../theme';
 import { Icon, Notice, TextButton } from '../ui';
 import { ReasonSheet } from '../feed/ReasonSheet';
 import {
@@ -189,7 +190,7 @@ export function CommentSection({
         >
           <Text
             maxFontSizeMultiplier={HEADING_FONT_SCALE}
-            style={text.headline}
+            style={styles.heading}
           >
             Bình luận
           </Text>
@@ -319,7 +320,18 @@ function containsComment(items: Comment[], id: Comment['id']): boolean {
 }
 
 const styles = StyleSheet.create({
-  section: { gap: space.sm, marginTop: space.md, paddingBottom: space.lg },
+  // An 8-pt grey band sets the comments apart from the article, edge to edge.
+  section: {
+    gap: space.sm,
+    marginTop: space.xs,
+    marginHorizontal: -spacing.gutter,
+    paddingHorizontal: spacing.gutter,
+    paddingTop: 14,
+    paddingBottom: space.lg,
+    borderTopWidth: 8,
+    borderTopColor: ev.highlight,
+  },
+  heading: { fontSize: 17, lineHeight: 22, fontWeight: '700', color: ev.ink },
   headerRow: { gap: space.xxs },
   titleRow: { flexDirection: 'row', alignItems: 'baseline', gap: space.xs },
   guest: {

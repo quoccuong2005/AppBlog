@@ -85,7 +85,7 @@ test('guests open on the home feed and sign in only when needed', async () => {
   await ReactTestRenderer.act(async () => signIn.props.onPress());
   const login = textOf(app.root);
   expect(login).toContain('Quên mật khẩu?');
-  expect(login).toContain('Tạo tài khoản');
+  expect(login).toContain('Tạo tài khoản mới');
   // The sign-in sheet can be closed to keep browsing.
   expect(
     app.root.findAll(node => node.props.accessibilityLabel === 'Đóng').length,

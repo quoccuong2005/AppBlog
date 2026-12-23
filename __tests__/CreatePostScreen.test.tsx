@@ -10,7 +10,32 @@ import { uploadApi } from '../src/api/upload.api';
 import { launchImageLibrary } from 'react-native-image-picker';
 import type { Category, Post } from '../src/api/content.models';
 import { Button, Field, TextButton } from '../src/components/ui';
+import { ComposeField, SubmitAction } from '../src/components/PostForm';
 import { CreatePostScreen } from '../src/screens/CreatePostScreen';
+
+// Compose screens show the writer's name; in the app they sit under AuthProvider.
+jest.mock('../src/auth/AuthContext', () => ({
+  ...jest.requireActual('../src/auth/AuthContext'),
+  useAuth: () => ({
+    state: {
+      status: 'signedIn',
+      user: { id: 1, name: 'Tác giả', email: '', role: 'user', avatar: null, bio: null },
+    },
+  }),
+}));
+
+
+// Compose screens show the writer's name; in the app they sit under AuthProvider.
+jest.mock('../src/auth/AuthContext', () => ({
+  ...jest.requireActual('../src/auth/AuthContext'),
+  useAuth: () => ({
+    state: {
+      status: 'signedIn',
+      user: { id: 1, name: 'Tác giả', email: '', role: 'user', avatar: null, bio: null },
+    },
+  }),
+}));
+
 
 const category: Category = { id: 1, name: 'Technology', slug: 'technology', description: null, post_count: 3 };
 const second: Category = { id: 6, name: 'Du lịch', slug: 'du-lich', description: null, post_count: 0 };
@@ -36,11 +61,15 @@ async function tap(label: string) {
 }
 
 function field(label: string) {
-  return screen.root.findAllByType(Field).find(node => node.props.label === label)!;
+  return screen.root.findAll(
+    node => (node.type === ComposeField || node.type === Field) && node.props.label === label,
+  )[0]!;
 }
 
 function button(label: string) {
-  return screen.root.findAllByType(Button).find(node => node.props.label === label)!;
+  return screen.root.findAll(
+    node => (node.type === SubmitAction || node.type === Button) && node.props.label === label,
+  )[0]!;
 }
 
 function text() {
@@ -93,7 +122,7 @@ afterEach(async () => {
 
 test('renders native fields, loads categories and handles keyboard', async () => {
   await render();
-  expect(text()).toContain('Viết bài');
+  expect(text()).toContain('Bài viết mới');
   expect(field('Tiêu đề *').props.value).toBe('');
   expect(field('Nội dung *').props.value).toBe('');
   expect(screen.root.findAllByType(KeyboardAvoidingView)).toHaveLength(1);

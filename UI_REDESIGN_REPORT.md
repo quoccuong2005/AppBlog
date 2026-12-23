@@ -235,3 +235,39 @@ Làm theo mockup đã duyệt trên canvas, dựa trên bản đơn sắc. Chỉ
 - Màn Thông báo khi đã tải xong.
 - Dynamic Type cỡ lớn, Reduce Motion.
 - Build iOS lại: đợt này chỉ đổi JS, không đổi native.
+
+### 10b. Các màn còn lại theo canvas
+
+- **Đăng nhập, Đăng ký, OTP, Quên/Đặt lại mật khẩu, lời mời khách đăng nhập:**
+  - Nền trắng, tiêu đề lớn bên trái, ô nhập xám có nhãn bên trong, nút chính màu đen.
+  - OTP hiện 6 ô số; vẫn là một ô nhập thật, nên tự điền mã từ tin nhắn và dán vẫn được.
+  - Đăng ký có thêm link "Đã có tài khoản? Đăng nhập", dẫn về màn Đăng nhập sẵn có.
+  - Chưa làm tấm "Để sau" trượt lên trên feed như mockup, vì phải đổi luồng điều hướng.
+- **Viết bài, Sửa bài:**
+  - Thanh trên cùng có Hủy / tiêu đề / nút Đăng (hoặc Lưu) màu đen.
+  - Cột ảnh đại diện; tiêu đề và nội dung không viền; chuyên mục dạng chip.
+  - Ảnh bìa: khi chưa có ảnh là một nút nhỏ; khi có ảnh thì xem trước 16:9.
+  - Sửa bài: bài bị từ chối hiện ô đỏ ghi lý do.
+- **Bài của tôi:** trạng thái là chấm màu kèm chữ; nút "Chỉnh sửa" dạng viền. **Bài đã thích** đổi tiêu đề thành "Đã thích".
+- **Chuyên mục, Bài theo chuyên mục:** dòng có ô chữ cái đầu và số bài; sắp xếp dạng chip.
+- **Tìm kiếm:** nút "Hủy"; khi chưa gõ, hiện chip chuyên mục.
+- **Hồ sơ tác giả:** tên bên trái, ảnh đại diện bên phải.
+- **Cá nhân:** nền trắng; nút "Sửa hồ sơ" dạng viền; các nhóm mục phẳng; giữ mục "Blog" cho admin.
+- **Sửa hồ sơ:** thanh Hủy / Xong.
+- **Đổi mật khẩu:** các ô nhập trong một khối trắng.
+- **Thông báo:** "Đọc tất cả" là nút chữ; mỗi dòng là tiêu đề kèm nội dung.
+- **Bình luận:** dòng phẳng, ô nhập "Viết bình luận…".
+- **Admin:**
+  - Báo cáo: chấm trạng thái, thẻ trích bài bị báo cáo, nút "Xử lý báo cáo".
+  - Bình luận: có ảnh đại diện và dòng "Trong bài: …".
+  - Tổng quan: dải 3 số liệu, mục "Cần xử lý", biểu đồ tròn.
+  - Người dùng: nhãn vai trò, chấm trạng thái, nút Khóa/Mở khóa dạng viền. Nút này vẫn có ở tài khoản quản trị như app cũ.
+
+**Kiểm thử:**
+- `tsc`, ESLint, Prettier sạch; Jest **229/229 PASS**.
+- Test chỉ sửa theo chữ hiển thị đã đổi, không bỏ bước kiểm tra hành vi nào.
+- Simulator: đã xem màn Viết bài và Thông báo.
+
+**Chưa kiểm trên Simulator, không tuyên bố PASS:**
+- Lý do: người dùng đang soạn nháp trên máy, và không có phiên admin.
+- Các màn: Đăng nhập, Đăng ký, OTP, Quên/Đặt lại mật khẩu, Sửa bài, Bài của tôi, Đã thích, Chuyên mục, Bài theo chuyên mục, Tìm kiếm, Hồ sơ tác giả, Sửa hồ sơ, Đổi mật khẩu, toàn bộ màn Admin.

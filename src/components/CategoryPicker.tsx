@@ -129,8 +129,8 @@ export function CategoryPicker({
     <View style={styles.section}>
       <View style={styles.headingRow}>
         <View style={styles.headingText}>
-          <Text style={text.label}>Danh mục *</Text>
-          <Text style={text.caption}>{caption}</Text>
+          <Text style={styles.heading}>Danh mục *</Text>
+          <Text style={styles.caption}>{caption}</Text>
         </View>
         <TextButton
           label={proposing ? 'Đóng' : 'Đề xuất mới'}
@@ -149,7 +149,7 @@ export function CategoryPicker({
             <SkeletonBlock
               key={width}
               width={width}
-              height={40}
+              height={34}
               round={radius.pill}
             />
           ))}
@@ -280,17 +280,20 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   headingText: { flex: 1, gap: 2 },
+  heading: { fontSize: 13, lineHeight: 18, fontWeight: '600', color: ev.muted },
+  caption: { fontSize: 13, lineHeight: 18, color: ev.muted },
+  // Pills like the Home category strip: filled ink when selected.
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
   option: {
-    minHeight: 40,
+    minHeight: 34,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     borderWidth: 1,
-    borderColor: ev.neutralBg,
-    backgroundColor: ev.neutralBg,
-    borderRadius: 8,
-    paddingHorizontal: space.sm,
+    borderColor: '#D1D1D6',
+    backgroundColor: ev.surface,
+    borderRadius: 17,
+    paddingHorizontal: 14,
   },
   optionError: { borderColor: ev.danger },
   pressed: { opacity: 0.7 },
@@ -299,7 +302,7 @@ const styles = StyleSheet.create({
     color: ev.ink,
     fontSize: 15,
     lineHeight: 20,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   selectedText: { color: ev.onSelected },
   proposal: { paddingRight: space.xs },
@@ -313,8 +316,6 @@ const styles = StyleSheet.create({
     gap: space.sm,
     padding: space.md,
     borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: ev.hairline,
     backgroundColor: ev.subtleSurface,
   },
 });

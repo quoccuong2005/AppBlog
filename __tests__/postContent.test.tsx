@@ -4,8 +4,7 @@ import ReactTestRenderer from 'react-test-renderer';
 import { categoryApi } from '../src/api/category.api';
 import type { Category } from '../src/api/content.models';
 import { PostContent, isLoadableImage, openContentLink } from '../src/components/PostContent';
-import { PostForm } from '../src/components/PostForm';
-import { Field } from '../src/components/ui';
+import { ComposeField, PostForm } from '../src/components/PostForm';
 import { isHtmlContent, sanitizeHtml, tabsToTables, tidyMarkdown, toHtml } from '../src/utils/postFormat';
 import { latexToHtml } from '../src/utils/latex';
 import { parseFlowchart } from '../src/utils/mermaid';
@@ -334,10 +333,10 @@ describe('PostForm: Soạn / Xem trước', () => {
     const onSubmit = jest.fn().mockResolvedValue('ok');
     await ReactTestRenderer.act(async () => {
       form = ReactTestRenderer.create(
-        <PostForm heading="Viết bài" subtitle="" submitLabel="Gửi" submitIcon="send" onSubmit={onSubmit} />,
+        <PostForm heading="Viết bài" submitLabel="Gửi" submitShortLabel="Gửi" onSubmit={onSubmit} />,
       );
     });
-    const content = () => form.root.findAllByType(Field).find(n => n.props.label === 'Nội dung *');
+    const content = () => form.root.findAllByType(ComposeField).find(n => n.props.label === 'Nội dung *');
     expect(content()?.props.helper).toContain('Hỗ trợ Markdown');
 
     await tab('Xem trước');

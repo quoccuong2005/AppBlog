@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Pressable,
   StyleSheet,
   Text,
   View,
@@ -20,9 +21,8 @@ import {
 } from '../../components/ui';
 import { usePagedList } from '../../hooks/usePagedList';
 import { useSubmission } from '../../hooks/useSubmission';
-import { StatusBadge } from '../../design/Badge';
 import { SearchBar } from '../../design/SearchBar';
-import { space, text } from '../../design/tokens';
+import { ev, space } from '../../design/tokens';
 import { colors } from '../../theme';
 
 export function AdminUsersScreen() {
@@ -121,44 +121,71 @@ export function AdminUsersScreen() {
         }
         renderItem={({ item }) => {
           const active = item.is_active === undefined || isTrue(item.is_active);
+          const toggleDisabled =
+            mutation.busy || list.mode !== 'ready' || query !== input.trim();
           return (
             <View style={styles.card}>
-              <View style={styles.topRow}>
-                <Avatar name={item.name} uri={item.avatar} size={44} />
-                <View style={styles.identity}>
-                  <Text style={text.title} numberOfLines={1}>
+              <Avatar name={item.name} uri={item.avatar} size={40} />
+              <View style={styles.identity}>
+                <View style={styles.nameRow}>
+                  <Text style={styles.name} numberOfLines={1}>
                     {item.name}
                   </Text>
-                  <Text style={text.caption} numberOfLines={1}>
-                    {item.email}
+                  <View
+                    style={[
+                      styles.role,
+                      item.role === 'admin' && styles.roleAdmin,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.roleText,
+                        item.role === 'admin' && styles.roleTextAdmin,
+                      ]}
+                    >
+                      {item.role === 'admin' ? 'Quản trị' : 'Thành viên'}
+                    </Text>
+                  </View>
+                </View>
+                <Text style={styles.email} numberOfLines={1}>
+                  {item.email}
+                </Text>
+                <View style={styles.statusRow}>
+                  <View
+                    style={[
+                      styles.dot,
+                      {
+                        backgroundColor: active
+                          ? colors.success
+                          : colors.danger,
+                      },
+                    ]}
+                  />
+                  <Text style={styles.status}>
+                    {active ? 'Đang hoạt động' : 'Đã khóa'}
                   </Text>
                 </View>
               </View>
-              <View style={styles.cardFooter}>
-                <View style={styles.badges}>
-                  <StatusBadge
-                    label={item.role === 'admin' ? 'Quản trị' : 'Thành viên'}
-                    tone="accent"
-                    icon={item.role === 'admin' ? 'shield' : 'user'}
-                  />
-                  <StatusBadge
-                    label={active ? 'Đang hoạt động' : 'Đã khóa'}
-                    tone={active ? 'success' : 'danger'}
-                    icon={active ? 'check-circle' : 'lock'}
-                  />
-                </View>
-                <TextButton
-                  label={active ? 'Khóa' : 'Mở khóa'}
-                  icon={active ? 'lock' : 'unlock'}
-                  tone={active ? 'danger' : 'accent'}
-                  disabled={
-                    mutation.busy ||
-                    list.mode !== 'ready' ||
-                    query !== input.trim()
-                  }
-                  onPress={() => confirmToggle(item, active)}
-                />
-              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${active ? 'Khóa' : 'Mở khóa'} ${
+                  item.name
+                }`}
+                disabled={toggleDisabled}
+                accessibilityState={{ disabled: toggleDisabled }}
+                onPress={() => confirmToggle(item, active)}
+                hitSlop={6}
+                style={({ pressed }) => [
+                  styles.toggle,
+                  (pressed || toggleDisabled) && styles.dim,
+                ]}
+              >
+                <Text
+                  style={[styles.toggleText, active && styles.toggleTextLock]}
+                >
+                  {active ? 'Khóa' : 'Mở khóa'}
+                </Text>
+              </Pressable>
             </View>
           );
         }}
@@ -172,20 +199,48 @@ const styles = StyleSheet.create({
   header: { gap: space.sm, paddingTop: space.xs, paddingBottom: space.xs },
   errorBox: { gap: space.xxs },
   card: {
-    gap: space.xs,
-    paddingVertical: space.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: '#D1D1D6',
   },
-  topRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  identity: { flex: 1, gap: 2 },
-  cardFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    columnGap: space.xs,
+  identity: { flex: 1, minWidth: 0, gap: 1 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  name: {
+    flexShrink: 1,
+    fontSize: 16,
+    lineHeight: 21,
+    fontWeight: '600',
+    color: ev.ink,
   },
-  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  role: {
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#D1D1D6',
+  },
+  roleAdmin: { backgroundColor: ev.ink, borderColor: ev.ink },
+  roleText: { fontSize: 12, lineHeight: 16, fontWeight: '600', color: ev.ink },
+  roleTextAdmin: { color: ev.surface },
+  email: { fontSize: 13, lineHeight: 18, color: ev.muted },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  dot: { width: 7, height: 7, borderRadius: 4 },
+  status: { fontSize: 13, lineHeight: 18, fontWeight: '600', color: ev.ink },
+  toggle: {
+    minHeight: 34,
+    minWidth: 64,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#D1D1D6',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  toggleText: { fontSize: 13, fontWeight: '700', color: ev.ink },
+  toggleTextLock: { color: colors.danger },
+  dim: { opacity: 0.5 },
   footer: { marginVertical: 12 },
 });

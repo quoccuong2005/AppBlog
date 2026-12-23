@@ -9,9 +9,22 @@ import { uploadApi } from '../src/api/upload.api';
 import { launchImageLibrary } from 'react-native-image-picker';
 import { PostImage } from '../src/components/feed/PostImage';
 import type { Category, Post } from '../src/api/content.models';
-import { Button, Field } from '../src/components/ui';
+import { Button } from '../src/components/ui';
+import { ComposeField, SubmitAction } from '../src/components/PostForm';
 import type { RootStackParams } from '../src/navigation/types';
 import { EditPostScreen } from '../src/screens/EditPostScreen';
+
+// Compose screens show the writer's name; in the app they sit under AuthProvider.
+jest.mock('../src/auth/AuthContext', () => ({
+  ...jest.requireActual('../src/auth/AuthContext'),
+  useAuth: () => ({
+    state: {
+      status: 'signedIn',
+      user: { id: 1, name: 'Tác giả', email: '', role: 'user', avatar: null, bio: null },
+    },
+  }),
+}));
+
 
 const tech: Category = {
   id: 1,
@@ -64,14 +77,17 @@ function makeProps(post: Post) {
 
 function field(label: string) {
   return screen.root
-    .findAllByType(Field)
+    .findAllByType(ComposeField)
     .find(node => node.props.label === label)!;
 }
 
 function button(label: string) {
   return screen.root
-    .findAllByType(Button)
-    .find(node => node.props.label === label)!;
+    .findAll(
+      node =>
+        (node.type === SubmitAction || node.type === Button) &&
+        node.props.label === label,
+    )[0]!;
 }
 
 function text() {
@@ -124,7 +140,7 @@ afterEach(async () => {
 
 test('renders EditPostScreen with initial post data and selected category from route params', async () => {
   await render();
-  expect(text()).toContain('Chỉnh sửa bài viết');
+  expect(text()).toContain('Sửa bài');
   expect(field('Tiêu đề *').props.value).toBe('Bài viết chờ duyệt');
   expect(field('Nội dung bài viết *').props.value).toBe('Nội dung ban đầu');
   expect(screen.root.findAllByType(PostImage)[0].props.uri).toBe(
@@ -277,7 +293,7 @@ test('navigates to EditPost route inside a stack navigator with post params', as
       </NavigationContainer>,
     );
   });
-  expect(text()).toContain('Chỉnh sửa bài viết');
+  expect(text()).toContain('Sửa bài');
   expect(field('Tiêu đề *').props.value).toBe('Bài viết chờ duyệt');
 });
 

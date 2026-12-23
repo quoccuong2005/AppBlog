@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Pressable,
   StyleSheet,
   Text,
   View,
@@ -21,9 +22,8 @@ import {
   shared,
   TextButton,
 } from '../../components/ui';
-import { StatusBadge } from '../../design/Badge';
 import { ListSkeleton } from '../../design/Skeleton';
-import { ev, space, text } from '../../design/tokens';
+import { ev, space } from '../../design/tokens';
 import { usePagedList } from '../../hooks/usePagedList';
 import { useSubmission } from '../../hooks/useSubmission';
 import { colors } from '../../theme';
@@ -124,13 +124,14 @@ export function AdminCommentsScreen({
                   }
                 />
               </View>
+              <RowButton
+                label="Áp dụng"
+                accessibilityLabel="Áp dụng bộ lọc"
+                filled
+                disabled={!validFilter}
+                onPress={applyFilter}
+              />
             </View>
-            <TextButton
-              label="Áp dụng bộ lọc"
-              icon="filter"
-              disabled={!validFilter}
-              onPress={applyFilter}
-            />
             {list.error && (
               <View style={styles.errorBox}>
                 <Notice message={list.error} />
@@ -174,97 +175,165 @@ export function AdminCommentsScreen({
             />
           ) : undefined
         }
-        renderItem={({ item }) => (
-          <View
-            style={[styles.card, item.hidden === true && styles.cardHidden]}
-          >
-            <View style={styles.topRow}>
+        renderItem={({ item }) => {
+          const time = timeAgo(item.createdAt);
+          return (
+            <View style={styles.card}>
               <Avatar name={item.authorName ?? '?'} size={32} />
-              <View style={styles.grow}>
-                <Text style={text.label} numberOfLines={1}>
-                  {item.authorName ?? 'Không có tên tác giả'}
+              <View style={styles.body}>
+                <Text style={styles.byline} numberOfLines={1}>
+                  <Text style={styles.author}>
+                    {item.authorName ?? 'Không có tên tác giả'}
+                  </Text>
+                  {time ? ` · ${time}` : ''}
                 </Text>
-                <Text style={styles.time}>{timeAgo(item.createdAt)}</Text>
-              </View>
-              {item.hidden !== null && (
-                <StatusBadge
-                  label={item.hidden ? 'Đã ẩn' : 'Đang hiện'}
-                  tone={item.hidden ? 'neutral' : 'success'}
-                  icon={item.hidden ? 'eye-off' : 'eye'}
-                />
-              )}
-            </View>
-            <Text
-              style={[text.body, item.hidden === true && styles.hiddenText]}
-            >
-              {item.content}
-            </Text>
-            {item.postId !== null && (
-              <View style={styles.metaRow}>
-                <Icon name="file-text" size={13} color={ev.soft} />
-                <Text style={styles.meta} numberOfLines={1}>
-                  Bài viết #{item.postId}
-                  {item.postTitle ? `: ${item.postTitle}` : ''}
+                <Text
+                  style={[
+                    styles.content,
+                    item.hidden === true && styles.hiddenText,
+                  ]}
+                >
+                  {item.content}
                 </Text>
+                {item.postId !== null && (
+                  <Text style={styles.meta} numberOfLines={1}>
+                    {`Trong bài: ${item.postTitle ?? `#${item.postId}`}`}
+                  </Text>
+                )}
+                {item.parentId !== null && (
+                  <View style={styles.metaRow}>
+                    <Icon name="corner-down-right" size={13} color={ev.soft} />
+                    <Text style={styles.meta}>
+                      Trả lời bình luận #{item.parentId}
+                    </Text>
+                  </View>
+                )}
+                {item.hidden === true && (
+                  <View style={styles.metaRow}>
+                    <Icon name="eye-off" size={13} color={ev.muted} />
+                    <Text style={styles.meta}>Đã ẩn</Text>
+                  </View>
+                )}
               </View>
-            )}
-            {item.parentId !== null && (
-              <View style={styles.metaRow}>
-                <Icon name="corner-down-right" size={13} color={ev.soft} />
-                <Text style={styles.meta}>
-                  Trả lời bình luận #{item.parentId}
-                </Text>
-              </View>
-            )}
-            <View style={styles.actions}>
-              {item.hidden !== null && (
-                <TextButton
-                  label={item.hidden ? 'Hiện' : 'Ẩn'}
-                  accessibilityLabel={
-                    item.hidden
-                      ? `Hiện bình luận #${item.id}`
-                      : `Ẩn bình luận #${item.id}`
-                  }
-                  icon={item.hidden ? 'eye' : 'eye-off'}
-                  tone="muted"
+              <View style={styles.actions}>
+                {item.hidden !== null && (
+                  <RowButton
+                    label={item.hidden ? 'Hiện' : 'Ẩn'}
+                    accessibilityLabel={
+                      item.hidden
+                        ? `Hiện bình luận #${item.id}`
+                        : `Ẩn bình luận #${item.id}`
+                    }
+                    disabled={mutation.busy}
+                    onPress={() => toggleHide(item)}
+                  />
+                )}
+                <RowButton
+                  label="Xóa"
+                  accessibilityLabel={`Xóa bình luận #${item.id}`}
+                  danger
                   disabled={mutation.busy}
-                  onPress={() => toggleHide(item)}
+                  onPress={() => remove(item)}
                 />
-              )}
-              <TextButton
-                label="Xóa"
-                accessibilityLabel={`Xóa bình luận #${item.id}`}
-                icon="trash-2"
-                tone="danger"
-                disabled={mutation.busy}
-                onPress={() => remove(item)}
-              />
+              </View>
             </View>
-          </View>
-        )}
+          );
+        }}
       />
     </ScreenBody>
   );
 }
+/** Outlined row action; `filled` for the filter's apply button. */
+function RowButton({
+  label,
+  accessibilityLabel,
+  filled = false,
+  danger = false,
+  disabled = false,
+  onPress,
+}: {
+  label: string;
+  accessibilityLabel?: string;
+  filled?: boolean;
+  danger?: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      hitSlop={4}
+      style={({ pressed }) => [
+        styles.button,
+        filled && styles.buttonFilled,
+        (pressed || disabled) && styles.dim,
+      ]}
+    >
+      <Text
+        style={[
+          styles.buttonText,
+          filled && styles.buttonTextFilled,
+          danger && styles.buttonTextDanger,
+        ]}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   rows: { gap: 0 },
-  header: { gap: space.xs, paddingBottom: space.xs },
-  filterRow: { flexDirection: 'row' },
+  header: {
+    gap: space.xs,
+    paddingBottom: space.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#D1D1D6',
+  },
+  filterRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space.xs },
   filterField: { flex: 1 },
   errorBox: { gap: space.xxs },
   footer: { paddingVertical: space.md },
   card: {
-    gap: space.xs,
-    paddingVertical: space.md,
+    flexDirection: 'row',
+    gap: 12,
+    paddingVertical: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: '#D1D1D6',
   },
-  cardHidden: { opacity: 0.7 },
-  topRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  grow: { flex: 1 },
-  time: { ...StyleSheet.flatten(text.caption), color: ev.soft },
+  body: { flex: 1, minWidth: 0, gap: 3 },
+  byline: { fontSize: 15, lineHeight: 20, color: ev.muted },
+  author: { fontWeight: '600', color: ev.ink },
+  content: { fontSize: 15, lineHeight: 20, color: ev.ink },
   hiddenText: { color: ev.muted },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  meta: { ...StyleSheet.flatten(text.caption), flex: 1 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md },
+  meta: { fontSize: 13, lineHeight: 18, color: ev.muted, flexShrink: 1 },
+  actions: { gap: space.xs, alignItems: 'stretch' },
+  button: {
+    minHeight: 32,
+    minWidth: 44,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#D1D1D6',
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  buttonFilled: {
+    minHeight: 44,
+    marginTop: 26,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    backgroundColor: colors.ink,
+    borderColor: colors.ink,
+  },
+  buttonText: { fontSize: 13, fontWeight: '700', color: colors.ink },
+  buttonTextFilled: { fontSize: 15, color: colors.surface },
+  buttonTextDanger: { color: colors.danger },
+  dim: { opacity: 0.5 },
 });

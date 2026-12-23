@@ -4,11 +4,17 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { errorMessage } from '../api/client';
 import type { Post, UpdatePostPayload } from '../api/content.models';
 import { postApi } from '../api/post.api';
-import { PostForm, type PostFormValues } from '../components/PostForm';
-import { Button, Content, Notice, Screen } from '../components/ui';
+import { useAuth } from '../auth/AuthContext';
+import {
+  ComposeHeader,
+  PostForm,
+  SubmitAction,
+  type PostFormValues,
+} from '../components/PostForm';
+import { Button, Content, Icon, Notice, Screen } from '../components/ui';
 import type { RootStackParams } from '../navigation/types';
 import { ArticleSkeleton } from '../design/Skeleton';
-import { text } from '../design/tokens';
+import { ev } from '../design/tokens';
 
 type Props = NativeStackScreenProps<RootStackParams, 'EditPost'>;
 
@@ -25,6 +31,7 @@ function hasEditableDetail(post: Post): boolean {
 
 /** Native screen for editing an author's pending or rejected post. */
 export function EditPostScreen({ route, navigation }: Props) {
+  const user = useAuth().state.user;
   const initialPost = route.params.post;
   const [currentPost, setCurrentPost] = useState<Post>(initialPost);
   const [loadingDetail, setLoadingDetail] = useState(
@@ -105,61 +112,97 @@ export function EditPostScreen({ route, navigation }: Props) {
       : `Đã lưu thay đổi cho bài viết “${updated.title}”.`;
   }
 
-  return (
-    <Screen title="Chỉnh sửa bài viết" back={navigation.goBack} bottom>
-      <Content keyboard contentContainerStyle={styles.content}>
-        <Text style={styles.intro}>
-          Cập nhật nội dung bài viết của bạn trước khi duyệt.
+  const rejectedBanner =
+    currentPost.status === 'rejected' ? (
+      <View style={styles.rejected} accessibilityRole="alert">
+        <Icon name="alert-circle" size={18} color={ev.danger} />
+        <Text style={styles.rejectedText}>
+          <Text style={styles.rejectedLead}>Bị từ chối: </Text>
+          {currentPost.reject_reason
+            ? `${currentPost.reject_reason}. Sửa xong bài sẽ được gửi duyệt lại.`
+            : 'Sửa xong bài sẽ được gửi duyệt lại.'}
         </Text>
-        {loadingDetail ? (
-          <ArticleSkeleton label="Đang tải chi tiết bài viết" />
-        ) : detailError ? (
-          <View style={styles.errorState}>
-            <Notice message={detailError} />
-            <Button label="Thử lại" variant="secondary" onPress={loadDetail} />
-          </View>
-        ) : (
-          <>
-            {blockedMessage && <Notice message={blockedMessage} />}
-            {currentPost.status === 'rejected' && (
-              <Notice
-                tone="warning"
-                title="Bài viết bị từ chối"
-                message={
-                  currentPost.reject_reason
-                    ? `Lý do từ chối: ${currentPost.reject_reason}. Khi lưu thay đổi, bài viết sẽ được gửi duyệt lại.`
-                    : 'Bài viết bị từ chối. Khi lưu thay đổi, bài viết sẽ được gửi duyệt lại.'
-                }
-              />
-            )}
-            <PostForm
-              heading="Nội dung bài viết"
-              subtitle="Chỉ những thay đổi hợp lệ mới được gửi lên máy chủ."
-              submitLabel="Lưu thay đổi"
-              submitIcon="check"
-              initialValues={{
-                title: currentPost.title,
-                content: currentPost.content,
-                thumbnail: currentPost.thumbnail,
-                category_id: currentPost.category_id,
-              }}
-              contentLabel="Nội dung bài viết *"
-              contentPlaceholder="Chỉnh sửa nội dung bài viết của bạn..."
-              disabled={!editable}
-              onSubmit={handleSave}
+      </View>
+    ) : null;
+
+  if (loadingDetail || detailError) {
+    return (
+      <Screen bottom>
+        <ComposeHeader
+          title="Sửa bài"
+          onCancel={navigation.goBack}
+          action={
+            <SubmitAction
+              label="Lưu thay đổi"
+              shortLabel="Lưu"
+              disabled
+              onPress={() => undefined}
             />
-          </>
-        )}
-      </Content>
+          }
+        />
+        <Content contentContainerStyle={styles.content}>
+          {loadingDetail ? (
+            <ArticleSkeleton label="Đang tải chi tiết bài viết" />
+          ) : (
+            <View style={styles.errorState}>
+              <Notice message={detailError} />
+              <Button
+                label="Thử lại"
+                variant="secondary"
+                onPress={loadDetail}
+              />
+            </View>
+          )}
+        </Content>
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen bottom>
+      <PostForm
+        heading="Sửa bài"
+        submitLabel="Lưu thay đổi"
+        submitShortLabel="Lưu"
+        onCancel={navigation.goBack}
+        cancelHint="Bỏ thay đổi chưa lưu và quay lại"
+        author={user ? { name: user.name, avatar: user.avatar } : null}
+        banner={
+          blockedMessage || rejectedBanner ? (
+            <>
+              {blockedMessage && <Notice message={blockedMessage} />}
+              {rejectedBanner}
+            </>
+          ) : undefined
+        }
+        initialValues={{
+          title: currentPost.title,
+          content: currentPost.content,
+          thumbnail: currentPost.thumbnail,
+          category_id: currentPost.category_id,
+        }}
+        contentLabel="Nội dung bài viết *"
+        contentPlaceholder="Chỉnh sửa nội dung bài viết của bạn..."
+        disabled={!editable}
+        onSubmit={handleSave}
+      />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { gap: 20, paddingBottom: 32 },
-  intro: { ...StyleSheet.flatten(text.caption), fontSize: 15, lineHeight: 21 },
+  content: { gap: 20, paddingTop: 16, paddingBottom: 32 },
   errorState: {
     gap: 12,
     paddingVertical: 20,
   },
+  rejected: {
+    flexDirection: 'row',
+    gap: 10,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: ev.dangerBg,
+  },
+  rejectedText: { flex: 1, fontSize: 15, lineHeight: 21, color: ev.ink },
+  rejectedLead: { fontWeight: '700', color: ev.danger },
 });

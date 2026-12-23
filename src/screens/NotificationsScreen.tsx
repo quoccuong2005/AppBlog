@@ -20,8 +20,7 @@ import {
   TextButton,
   type IconName,
 } from '../components/ui';
-import { PageHeader } from '../design/PageHeader';
-import { ev, space, text } from '../design/tokens';
+import { ev, HEADING_FONT_SCALE, space } from '../design/tokens';
 import { usePagedList } from '../hooks/usePagedList';
 import { useSubmission } from '../hooks/useSubmission';
 import type { FeedTabProps } from '../navigation/feedTypes';
@@ -124,26 +123,31 @@ export function NotificationsScreen({
         onEndReached={list.loadMore}
         ListHeaderComponent={
           <View style={styles.header}>
-            <PageHeader
-              title="Thông báo"
-              subtitle={
-                list.items.length > 0
-                  ? loadedUnread
-                    ? `${loadedUnread} chưa đọc trong danh sách`
-                    : 'Đã đọc các mục hiển thị'
-                  : undefined
-              }
-              action={
-                list.items.length > 0 ? (
-                  <TextButton
-                    label="Đọc tất cả"
-                    icon="check-circle"
-                    onPress={markAllRead}
-                    disabled={mutation.busy || list.mode !== 'ready'}
-                  />
-                ) : undefined
-              }
-            />
+            <View style={styles.titleRow}>
+              <View style={styles.titleText}>
+                <Text
+                  accessibilityRole="header"
+                  maxFontSizeMultiplier={HEADING_FONT_SCALE}
+                  style={styles.pageTitle}
+                >
+                  Thông báo
+                </Text>
+                {list.items.length > 0 ? (
+                  <Text style={styles.pageSubtitle}>
+                    {loadedUnread
+                      ? `${loadedUnread} chưa đọc trong danh sách`
+                      : 'Đã đọc các mục hiển thị'}
+                  </Text>
+                ) : null}
+              </View>
+              {list.items.length > 0 ? (
+                <TextButton
+                  label="Đọc tất cả"
+                  onPress={markAllRead}
+                  disabled={mutation.busy || list.mode !== 'ready'}
+                />
+              ) : null}
+            </View>
             {list.error && <Notice message={list.error} />}
             {mutation.error && <Notice message={mutation.error} />}
             {list.error && (
@@ -198,12 +202,10 @@ export function NotificationsScreen({
               </View>
               <View style={styles.body}>
                 {item.title?.trim() ? (
-                  <>
-                    <Text style={[styles.title, !read && styles.titleUnread]}>
-                      {item.title}
-                    </Text>
-                    <Text style={styles.message}>{item.message}</Text>
-                  </>
+                  <Text style={styles.message}>
+                    <Text style={styles.titleInline}>{item.title}</Text>
+                    {` ${item.message ?? ''}`}
+                  </Text>
                 ) : (
                   <Text style={[styles.title, !read && styles.titleUnread]}>
                     {item.message}
@@ -258,13 +260,35 @@ function notificationLook(
 
 const styles = StyleSheet.create({
   list: { gap: 0 },
-  header: { paddingBottom: space.xs, gap: space.sm },
+  header: {
+    gap: space.sm,
+    paddingBottom: space.xs,
+    marginHorizontal: -spacing.gutter,
+    paddingHorizontal: spacing.gutter,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#E5E5EA',
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingTop: space.sm,
+  },
+  titleText: { flex: 1, gap: 2 },
+  pageTitle: {
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: '800',
+    letterSpacing: -0.5,
+    color: ev.ink,
+  },
+  pageSubtitle: { fontSize: 13, lineHeight: 18, color: ev.muted },
   notification: {
     flexDirection: 'row',
-    gap: space.sm,
-    paddingVertical: 12,
+    gap: 12,
+    paddingVertical: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#D1D1D6',
+    borderBottomColor: '#E5E5EA',
   },
   // Unread rows sit on a grey wash that runs edge to edge.
   unread: {
@@ -273,23 +297,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.gutter,
   },
   mark: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
   },
   body: { flex: 1, gap: 2 },
-  title: { fontSize: 16, lineHeight: 22, fontWeight: '500', color: ev.ink },
+  title: { fontSize: 15, lineHeight: 20, color: ev.ink },
   titleUnread: { fontWeight: '600' },
-  message: {
-    ...StyleSheet.flatten(text.body),
-    fontSize: 15,
-    lineHeight: 21,
-    color: ev.muted,
-  },
-  date: { ...StyleSheet.flatten(text.caption), color: ev.soft, marginTop: 4 },
-  trail: { alignItems: 'center', justifyContent: 'center', gap: space.xs },
+  message: { fontSize: 15, lineHeight: 20, color: ev.ink },
+  titleInline: { fontWeight: '700' },
+  date: { fontSize: 13, lineHeight: 18, color: ev.muted, marginTop: 3 },
+  trail: { alignItems: 'center', paddingTop: 6, gap: space.xs },
   dot: {
     width: 9,
     height: 9,

@@ -1,18 +1,18 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { postApi } from '../api/post.api';
 import type { CreatePostPayload } from '../api/content.models';
+import { useAuth } from '../auth/AuthContext';
 import { PostForm, type PostFormValues } from '../components/PostForm';
-import { Content, Icon, Screen } from '../components/ui';
-import { PageHeader } from '../design/PageHeader';
-import { ev, radius, space, text } from '../design/tokens';
+import { Screen } from '../components/ui';
 import type { RootStackParams } from '../navigation/types';
 
 export function CreatePostScreen() {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParams>>();
+  const { state } = useAuth();
+  const user = state.user;
 
   async function handleCreate(values: PostFormValues): Promise<string> {
     const payload: CreatePostPayload = {
@@ -39,46 +39,18 @@ export function CreatePostScreen() {
 
   return (
     <Screen>
-      <Content keyboard contentContainerStyle={styles.content}>
-        <PageHeader
-          title="Viết bài"
-          subtitle="Chia sẻ câu chuyện của bạn với cộng đồng."
-        />
-        <View style={styles.review}>
-          <View style={styles.reviewIcon}>
-            <Icon name="clock" size={16} color={ev.accentDark} />
-          </View>
-          <Text style={styles.reviewText}>
-            Bài viết sẽ được quản trị viên duyệt trước khi xuất hiện công khai.
-          </Text>
-        </View>
-        <PostForm
-          heading="Bài viết mới"
-          subtitle="Các mục có dấu * là bắt buộc."
-          submitLabel="Gửi bài chờ duyệt"
-          submitIcon="send"
-          resetOnSuccess
-          onSubmit={handleCreate}
-        />
-      </Content>
+      <PostForm
+        heading="Bài viết mới"
+        submitLabel="Gửi bài chờ duyệt"
+        submitShortLabel="Đăng"
+        // The compose tab keeps its draft: "Hủy" only goes back to the feed.
+        onCancel={() => navigation.navigate('Main', { screen: 'Home' })}
+        cancelHint="Về Trang chủ, bản nháp vẫn được giữ"
+        author={user ? { name: user.name, avatar: user.avatar } : null}
+        footnote="Bài sẽ hiển thị sau khi Admin duyệt."
+        resetOnSuccess
+        onSubmit={handleCreate}
+      />
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  content: { gap: space.lg, paddingBottom: space.xxl },
-  review: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: space.xs,
-    padding: space.sm,
-    borderRadius: radius.md,
-    backgroundColor: ev.violetWash,
-  },
-  reviewIcon: { marginTop: 2 },
-  reviewText: {
-    ...StyleSheet.flatten(text.caption),
-    flex: 1,
-    color: ev.accentDark,
-  },
-});

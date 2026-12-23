@@ -216,7 +216,13 @@ test.each([
     await pressLabel(app, 'Bài 7');
     await pressLabel(app, 'Xem hồ sơ YoungTruong');
     expect(authorRequests).toHaveBeenCalledWith('/users/43', false);
-    expect(texts(app)).toContain('Hồ sơ tác giả');
+    expect(
+      app.root.findAll(
+        node =>
+          node.props.accessibilityRole === 'header' &&
+          node.props.accessibilityLabel === 'Hồ sơ tác giả YoungTruong',
+      ).length,
+    ).toBeGreaterThan(0);
     expect(texts(app)).toContain('Giới thiệu');
     expect(texts(app)).toContain(expected);
     expect(texts(app)).not.toContain('private@example.com');

@@ -221,18 +221,18 @@ const styles = StyleSheet.create({
   // The name gives way first so the role and time always stay visible.
   name: {
     flexShrink: 1,
-    fontSize: 15,
-    lineHeight: 20,
+    fontSize: 14,
+    lineHeight: 19,
     fontWeight: '600',
     color: ev.ink,
   },
   authorTag: {
-    fontSize: 15,
-    lineHeight: 20,
+    fontSize: 14,
+    lineHeight: 19,
     fontWeight: '600',
     color: ev.accentDark,
   },
-  meta: { flexShrink: 0, fontSize: 15, lineHeight: 20, color: ev.muted },
+  meta: { flexShrink: 0, fontSize: 14, lineHeight: 19, color: ev.muted },
   headSpacer: { flex: 1 },
   more: {
     width: 28,
@@ -245,8 +245,8 @@ const styles = StyleSheet.create({
   pressed: { backgroundColor: ev.pressedOverlay },
   body: {
     marginTop: 2,
-    fontSize: 16,
-    lineHeight: 22,
+    fontSize: 15,
+    lineHeight: 20,
     color: ev.ink,
   },
   mention: { fontWeight: '600', color: ev.accentDark },

@@ -41,7 +41,7 @@ export function LikedPostsScreen() {
     }, []),
   );
   return (
-    <Screen title="Bài viết đã thích" back={navigation.goBack} bottom>
+    <Screen title="Đã thích" back={navigation.goBack} bottom>
       <FlatList
         data={list.items}
         keyExtractor={item => String(item.id)}

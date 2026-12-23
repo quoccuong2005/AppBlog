@@ -13,9 +13,9 @@ import { categoryApi } from '../../api/category.api';
 import type { Category } from '../../api/content.models';
 import { CategoryDonut } from '../../components/admin/CategoryDonut';
 import { errorMessage } from '../../api/client';
-import { Content, Notice, Screen, TextButton } from '../../components/ui';
+import { Content, Icon, Notice, Screen, TextButton } from '../../components/ui';
 import { SkeletonBlock, SkeletonGroup } from '../../design/Skeleton';
-import { ev, text } from '../../design/tokens';
+import { ev } from '../../design/tokens';
 import type { AdminTabParams, ModerationSection } from '../../navigation/types';
 import { colors } from '../../theme';
 
@@ -87,7 +87,7 @@ export function AdminDashboardScreen() {
   );
 
   return (
-    <Screen title="Tổng quan" bottom grouped>
+    <Screen title="Tổng quan" bottom>
       <Content
         refreshControl={
           <RefreshControl
@@ -98,9 +98,6 @@ export function AdminDashboardScreen() {
           />
         }
       >
-        <Text accessibilityRole="header" style={styles.section}>
-          Cần xử lý
-        </Text>
         {error && (
           <View style={styles.errorBox}>
             <Notice message={error} />
@@ -109,12 +106,32 @@ export function AdminDashboardScreen() {
         )}
         {loading && !stats && (
           <SkeletonGroup label="Đang tải thống kê" style={styles.skeleton}>
-            <SkeletonBlock height={104} round={12} />
-            <SkeletonBlock height={76} round={12} />
+            <SkeletonBlock height={74} round={12} />
+            <SkeletonBlock height={112} round={12} />
           </SkeletonGroup>
         )}
         {stats && (
-          <View style={styles.queues}>
+          <View style={styles.totals}>
+            {metrics.map(({ key, label, a11y }, index) => (
+              <View
+                key={key}
+                accessible
+                accessibilityLabel={`${a11y}: ${numbers.format(stats[key])}`}
+                style={[styles.total, index > 0 && styles.totalDivided]}
+              >
+                <Text style={styles.totalValue}>
+                  {numbers.format(stats[key])}
+                </Text>
+                <Text style={styles.totalLabel}>{label}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+        {stats && (
+          <View>
+            <Text accessibilityRole="header" style={styles.section}>
+              Cần xử lý
+            </Text>
             {queues.map(({ key, label, section }) => {
               const value = stats[key];
               return (
@@ -132,50 +149,24 @@ export function AdminDashboardScreen() {
                   ]}
                 >
                   <Text style={styles.queueLabel}>{label}</Text>
-                  <Text
-                    style={[
-                      styles.queueValue,
-                      value > 0 && styles.attentionValue,
-                    ]}
-                  >
-                    {numbers.format(value)}
-                  </Text>
-                  <Text
-                    style={[styles.queueLink, value === 0 && styles.queueDone]}
-                  >
-                    {value > 0 ? 'Xử lý ngay ›' : 'Đã xử lý hết'}
-                  </Text>
+                  {value > 0 ? (
+                    <View style={styles.count}>
+                      <Text style={styles.countText}>
+                        {numbers.format(value)}
+                      </Text>
+                    </View>
+                  ) : (
+                    <Text style={styles.queueDone}>Đã xử lý hết</Text>
+                  )}
+                  <Icon name="chevron-right" size={18} color={ev.soft} />
                 </Pressable>
               );
             })}
           </View>
         )}
-        {stats && (
-          <>
-            <Text accessibilityRole="header" style={styles.section}>
-              Toàn trang
-            </Text>
-            <View style={styles.totals}>
-              {metrics.map(({ key, label, a11y }) => (
-                <View
-                  key={key}
-                  accessible
-                  accessibilityLabel={`${a11y}: ${numbers.format(stats[key])}`}
-                  style={styles.total}
-                >
-                  <Text style={styles.totalValue}>
-                    {numbers.format(stats[key])}
-                  </Text>
-                  <Text style={styles.totalLabel}>{label}</Text>
-                </View>
-              ))}
-            </View>
-          </>
-        )}
-        <View style={styles.card}>
-          <Text style={styles.cardKicker}>Bài viết theo chuyên mục</Text>
-          <Text accessibilityRole="header" style={styles.cardTitle}>
-            Chuyên mục nào nhiều bài nhất?
+        <View style={styles.chart}>
+          <Text accessibilityRole="header" style={styles.section}>
+            Bài viết theo chuyên mục
           </Text>
           {categoryError ? (
             <View style={styles.errorBox}>
@@ -196,69 +187,60 @@ export function AdminDashboardScreen() {
 }
 
 const styles = StyleSheet.create({
-  section: { ...StyleSheet.flatten(text.caption), paddingHorizontal: 16 },
-  errorBox: { gap: 4 },
-  skeleton: { gap: 10 },
-  totals: {
-    flexDirection: 'row',
-    borderRadius: 12,
-    backgroundColor: ev.surface,
-    paddingVertical: 14,
-    paddingHorizontal: 6,
-  },
-  total: { flex: 1, alignItems: 'center', gap: 2 },
-  totalValue: {
-    fontSize: 22,
-    lineHeight: 28,
-    fontWeight: '700',
-    color: ev.ink,
-    fontVariant: ['tabular-nums'],
-  },
-  totalLabel: {
-    fontSize: 12,
-    lineHeight: 16,
-    color: ev.muted,
-    textAlign: 'center',
-  },
-  card: {
-    borderRadius: 16,
-    backgroundColor: ev.surface,
-    padding: 16,
-    paddingTop: 18,
-    gap: 2,
-  },
-  cardKicker: { ...StyleSheet.flatten(text.caption), color: ev.muted },
-  cardTitle: {
-    fontSize: 20,
-    lineHeight: 25,
-    fontWeight: '700',
-    color: ev.ink,
-    marginBottom: 8,
-  },
-  attentionValue: { color: colors.amber },
-  queues: { flexDirection: 'row', gap: 10 },
-  queue: {
-    flex: 1,
-    minHeight: 104,
-    borderRadius: 12,
-    backgroundColor: ev.surface,
-    padding: 14,
-    justifyContent: 'space-between',
-  },
-  queuePressed: { backgroundColor: ev.subtleSurface },
-  queueLabel: { fontSize: 13, lineHeight: 18, color: ev.muted },
-  queueValue: {
-    fontSize: 28,
-    lineHeight: 34,
-    fontWeight: '700',
-    color: ev.ink,
-    fontVariant: ['tabular-nums'],
-  },
-  queueDone: { color: ev.muted, fontWeight: '400' },
-  queueLink: {
+  section: {
     fontSize: 13,
     lineHeight: 18,
     fontWeight: '600',
-    color: colors.accent,
+    color: ev.muted,
+    paddingBottom: 6,
   },
+  errorBox: { gap: 4 },
+  skeleton: { gap: 10 },
+  // Three totals in one bordered strip.
+  totals: {
+    flexDirection: 'row',
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#D1D1D6',
+  },
+  total: { flex: 1, paddingVertical: 12, paddingHorizontal: 12, gap: 2 },
+  totalDivided: {
+    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderLeftColor: '#D1D1D6',
+  },
+  totalValue: {
+    fontSize: 26,
+    lineHeight: 32,
+    fontWeight: '800',
+    color: ev.ink,
+    fontVariant: ['tabular-nums'],
+  },
+  totalLabel: { fontSize: 13, lineHeight: 18, color: ev.muted },
+  queue: {
+    minHeight: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#D1D1D6',
+  },
+  queuePressed: { opacity: 0.55 },
+  queueLabel: { flex: 1, fontSize: 17, lineHeight: 22, color: ev.ink },
+  count: {
+    minWidth: 24,
+    height: 24,
+    paddingHorizontal: 7,
+    borderRadius: 12,
+    backgroundColor: ev.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  countText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: ev.surface,
+    fontVariant: ['tabular-nums'],
+  },
+  queueDone: { fontSize: 15, color: ev.muted },
+  chart: { gap: 4 },
 });

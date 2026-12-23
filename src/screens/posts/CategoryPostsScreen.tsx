@@ -5,18 +5,26 @@ import { feedApi } from '../../api/feed.api';
 import type { FeedPost, FeedSort } from '../../api/feed.models';
 import { FeedFooter } from '../../components/feed/FeedFooter';
 import { PostCard } from '../../components/feed/PostCard';
+import { SORT_OPTIONS } from '../../components/feed/SegmentedTabs';
 import {
-  SegmentedTabs,
-  SORT_OPTIONS,
-} from '../../components/feed/SegmentedTabs';
-import { Button, EmptyState, Screen, shared } from '../../components/ui';
-import { PageHeader } from '../../design/PageHeader';
+  Button,
+  EmptyState,
+  IconButton,
+  Screen,
+  shared,
+} from '../../components/ui';
+import { FilterChips } from '../../design/FilterChips';
 import { ListSkeleton } from '../../design/Skeleton';
-import { space } from '../../design/tokens';
+import {
+  COMPACT_FONT_SCALE,
+  HEADING_FONT_SCALE,
+  ev,
+  space,
+} from '../../design/tokens';
 import { useFeedList } from '../../hooks/useFeedList';
 import { useReloadOnFeedChange } from '../../hooks/useFeedSync';
 import type { FeedRootProps } from '../../navigation/feedTypes';
-import { colors, type } from '../../theme';
+import { colors, spacing, type } from '../../theme';
 
 export function CategoryPostsScreen({
   route,
@@ -51,7 +59,35 @@ export function CategoryPostsScreen({
   );
 
   return (
-    <Screen back={navigation.goBack} bottom>
+    <Screen bottom>
+      {/* Compact bar: back, the category name and its post count. */}
+      <View style={styles.bar}>
+        <IconButton
+          label="Quay lại"
+          name="chevron-left"
+          onPress={navigation.goBack}
+        />
+        <View style={styles.barText}>
+          <Text
+            accessibilityRole="header"
+            numberOfLines={1}
+            maxFontSizeMultiplier={HEADING_FONT_SCALE}
+            style={styles.barTitle}
+          >
+            {category.name}
+          </Text>
+          {!list.loading && !list.error ? (
+            <Text
+              numberOfLines={1}
+              maxFontSizeMultiplier={COMPACT_FONT_SCALE}
+              style={styles.barSubtitle}
+            >
+              {`${list.total} bài viết`}
+            </Text>
+          ) : null}
+        </View>
+        <View style={styles.barSpacer} />
+      </View>
       <FlatList
         data={list.items}
         style={shared.contentWidth}
@@ -60,19 +96,14 @@ export function CategoryPostsScreen({
         renderItem={({ item }) => <PostCard post={item} onPress={openPost} />}
         ListHeaderComponent={
           <View style={styles.header}>
-            <PageHeader
-              title={category.name}
-              subtitle={
-                list.loading || list.error
-                  ? undefined
-                  : `${list.total} bài viết`
-              }
-            />
             {description ? <Text style={type.muted}>{description}</Text> : null}
-            <SegmentedTabs
+            <FilterChips
               options={SORT_OPTIONS}
               value={sort}
               onChange={setSort}
+              accessibilityLabel="Sắp xếp bài viết"
+              itemLabelPrefix="Sắp xếp"
+              bleed={spacing.gutter}
             />
           </View>
         }
@@ -126,5 +157,18 @@ export function CategoryPostsScreen({
 }
 
 const styles = StyleSheet.create({
-  header: { gap: space.sm, paddingBottom: space.xs },
+  bar: {
+    ...shared.contentWidth,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: space.xxs,
+    paddingBottom: 6,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#D1D1D6',
+  },
+  barText: { flex: 1, alignItems: 'center' },
+  barTitle: { fontSize: 16, lineHeight: 20, fontWeight: '700', color: ev.ink },
+  barSubtitle: { fontSize: 12, lineHeight: 16, color: ev.muted },
+  barSpacer: { width: 44 },
+  header: { gap: space.sm, paddingTop: space.sm, paddingBottom: space.xxs },
 });

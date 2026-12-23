@@ -46,9 +46,7 @@ export function CommentComposer({
   const canSend =
     hasText && !busy && !disabled && value.length <= COMMENT_MAX_LENGTH;
   const placeholder =
-    target?.kind === 'reply'
-      ? `Trả lời ${target.name}...`
-      : 'Viết bình luận...';
+    target?.kind === 'reply' ? `Trả lời ${target.name}…` : 'Viết bình luận…';
 
   return (
     <KeyboardAvoidingView

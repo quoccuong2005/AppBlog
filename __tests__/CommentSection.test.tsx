@@ -172,9 +172,9 @@ test('reply opens one composer under the target; cancel brings the top composer 
  await ReactTestRenderer.act(async () => {screen.root.findAllByType(TextButton).filter(item=>item.props.label==='Trả lời')[1].props.onPress();});
  const inputs = screen.root.findAllByType(TextInput);
  expect(inputs).toHaveLength(1);
- expect(inputs[0].props.placeholder).toBe('Trả lời Reply...');
+ expect(inputs[0].props.placeholder).toBe('Trả lời Reply…');
  const cancel = screen.root.findAll(item=>item.props.accessibilityLabel==='Hủy trả lời'&&typeof item.props.onPress==='function')[0];
  await ReactTestRenderer.act(async () => {cancel.props.onPress();});
- expect(screen.root.findByType(TextInput).props.placeholder).toBe('Viết bình luận...');
+ expect(screen.root.findByType(TextInput).props.placeholder).toBe('Viết bình luận…');
  await ReactTestRenderer.act(async () => screen.unmount());
 });

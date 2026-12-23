@@ -2,10 +2,10 @@ import React from 'react';
 import { Alert, Pressable, StyleSheet, Text } from 'react-native';
 import { useAuth } from '../auth/AuthContext';
 import { useSubmission } from '../hooks/useSubmission';
-import { colors } from '../theme';
+import { colors, spacing } from '../theme';
 import { Notice } from './ui';
 
-/** Red, standalone "Đăng xuất" row with a confirmation alert. */
+/** Red "Đăng xuất" row with a confirmation alert. */
 export function SignOutButton() {
   const { signOut } = useAuth();
   const submission = useSubmission();
@@ -43,15 +43,17 @@ export function SignOutButton() {
 }
 
 const styles = StyleSheet.create({
+  // A flat red row, full width, under the last settings section.
   button: {
-    minHeight: 48,
-    borderRadius: 12,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
+    minHeight: 54,
+    marginHorizontal: -spacing.gutter,
+    paddingHorizontal: spacing.gutter,
     justifyContent: 'center',
-    marginTop: 4,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#E5E5EA',
+    backgroundColor: colors.surface,
   },
-  pressed: { backgroundColor: '#E5E5EA' },
+  pressed: { backgroundColor: '#F2F2F7' },
   label: { fontSize: 17, color: colors.danger },
   dimmed: { opacity: 0.45 },
 });

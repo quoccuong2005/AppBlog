@@ -9,8 +9,6 @@ import {commentApi} from '../src/api/comment.api';
 import {useAuth} from '../src/auth/AuthContext';
 import {usePagedList} from '../src/hooks/usePagedList';
 import {useSubmission} from '../src/hooks/useSubmission';
-import {TextButton} from '../src/components/ui';
-import {StatusBadge} from '../src/design/Badge';
 import {FilterChips} from '../src/design/FilterChips';
 
 jest.mock('../src/auth/AuthContext',()=>({useAuth:jest.fn()}));
@@ -20,7 +18,10 @@ const report={id:1,reporterId:2,reporterName:'Reporter',targetType:'comment',tar
 const comment={id:3,postId:4,postTitle:'Post',parentId:null,authorId:2,authorName:'Author',content:'Content',hidden:false,createdAt:null};
 const list={items:[report],mode:'ready',error:'',failedMode:null,reload:jest.fn(),retry:jest.fn(),retryMore:jest.fn(),loadMore:jest.fn()};
 const mutation={busy:false,error:'',submit:jest.fn(async (action:()=>Promise<void>)=>{await action();})};
-const labels=(tree:ReactTestRenderer.ReactTestRenderer)=>tree.root.findAllByType(TextButton).map(n=>n.props.label);
+// Row actions are buttons named by their accessibilityLabel (TextButton or outlined Pressable).
+const buttons=(tree:ReactTestRenderer.ReactTestRenderer)=>tree.root.findAll(n=>typeof n.props.onPress==='function'&&typeof n.props.accessibilityLabel==='string'&&typeof n.type!=='string');
+const labels=(tree:ReactTestRenderer.ReactTestRenderer)=>[...new Set(buttons(tree).map(n=>n.props.accessibilityLabel as string))];
+const press=async(tree:ReactTestRenderer.ReactTestRenderer,label:string)=>{const target=buttons(tree).find(n=>n.props.accessibilityLabel===label);expect(target).toBeDefined();await ReactTestRenderer.act(async()=>{target!.props.onPress();});};
 beforeEach(()=>{
  jest.clearAllMocks();
  jest.mocked(useAuth).mockReturnValue({state:{status:'signedIn',user:{id:2,name:'Admin',email:'a@test',role:'admin'}}} as ReturnType<typeof useAuth>);
@@ -33,7 +34,7 @@ test('regular user sees no admin items or actions',async()=>{
  jest.mocked(useAuth).mockReturnValue({state:{status:'signedIn',user:{id:4,name:'User',email:'u@test',role:'user'}}} as ReturnType<typeof useAuth>);
  let tree!:ReactTestRenderer.ReactTestRenderer;
  await ReactTestRenderer.act(async()=>{tree=ReactTestRenderer.create(<AdminReportsScreen/>);});
- expect(labels(tree)).not.toContain('Xem chi tiết báo cáo');
+ expect(labels(tree)).not.toContain('Xử lý báo cáo');
  await ReactTestRenderer.act(async()=>tree.unmount());
 });
 test('report screen offers comment actions only and reloads after confirmed success',async()=>{
@@ -41,9 +42,9 @@ test('report screen offers comment actions only and reloads after confirmed succ
  const alert=jest.spyOn(Alert,'alert').mockImplementation((_title,_message,buttons)=>{buttons?.find(b=>b.text==='Xác nhận')?.onPress?.();});
  let tree!:ReactTestRenderer.ReactTestRenderer;
  await ReactTestRenderer.act(async()=>{tree=ReactTestRenderer.create(<AdminReportsScreen/>);});
- await ReactTestRenderer.act(async()=>{tree.root.findAllByType(TextButton).find(n=>n.props.label==='Xem chi tiết báo cáo')!.props.onPress();});
+ await press(tree,'Xử lý báo cáo');
  expect(labels(tree)).toContain('Ẩn bình luận');expect(labels(tree)).not.toContain('Ẩn bài viết');
- await ReactTestRenderer.act(async()=>{tree.root.findAllByType(TextButton).find(n=>n.props.label==='Ẩn bình luận')!.props.onPress();});
+ await press(tree,'Ẩn bình luận');
  expect(resolve).toHaveBeenCalledWith(1,{action:'hide_comment'});expect(list.reload).toHaveBeenCalledTimes(1);expect(alert).toHaveBeenCalled();
  await ReactTestRenderer.act(async()=>tree.unmount());
 });
@@ -54,7 +55,7 @@ test('failed comment deletion preserves list and does not reload',async()=>{
  jest.spyOn(Alert,'alert').mockImplementation((_title,_message,buttons)=>{buttons?.find(b=>b.text==='Xóa')?.onPress?.();});
  let tree!:ReactTestRenderer.ReactTestRenderer;
  await ReactTestRenderer.act(async()=>{tree=ReactTestRenderer.create(<AdminCommentsScreen/>);});
- await ReactTestRenderer.act(async()=>{tree.root.findAllByType(TextButton).find(n=>n.props.accessibilityLabel==='Xóa bình luận #3')!.props.onPress();});
+ await press(tree,'Xóa bình luận #3');
  expect(remove).toHaveBeenCalledWith(3);expect(list.reload).not.toHaveBeenCalled();expect(list.items).toHaveLength(1);
  await ReactTestRenderer.act(async()=>tree.unmount());
 });
@@ -64,8 +65,8 @@ test('changing report filter during mutation does not reload old filter',async()
  const alert=jest.spyOn(Alert,'alert').mockImplementation((_title,_message,buttons)=>{buttons?.find(b=>b.text==='Xác nhận')?.onPress?.();});
  let tree!:ReactTestRenderer.ReactTestRenderer;
  await ReactTestRenderer.act(async()=>{tree=ReactTestRenderer.create(<AdminReportsScreen/>);});
- await ReactTestRenderer.act(async()=>{tree.root.findAllByType(TextButton).find(n=>n.props.label==='Xem chi tiết báo cáo')!.props.onPress();});
- await ReactTestRenderer.act(async()=>{tree.root.findAllByType(TextButton).find(n=>n.props.label==='Ẩn bình luận')!.props.onPress();});
+ await press(tree,'Xử lý báo cáo');
+ await press(tree,'Ẩn bình luận');
  await ReactTestRenderer.act(async()=>{tree.root.findByType(FilterChips).props.onChange('resolved');});
  await ReactTestRenderer.act(async()=>{finish();});
  expect(list.reload).not.toHaveBeenCalled();expect(alert).toHaveBeenCalled();
@@ -78,7 +79,7 @@ test('d20f099: admin can show a hidden comment again (no confirm) and the list r
  const toggle=jest.spyOn(commentApi,'toggleHide').mockResolvedValue(undefined);
  let tree!:ReactTestRenderer.ReactTestRenderer;
  await ReactTestRenderer.act(async()=>{tree=ReactTestRenderer.create(<AdminCommentsScreen/>);});
- await ReactTestRenderer.act(async()=>{tree.root.findAllByType(TextButton).find(n=>n.props.accessibilityLabel==='Hiện bình luận #3')!.props.onPress();});
+ await press(tree,'Hiện bình luận #3');
  expect(toggle).toHaveBeenCalledTimes(1);expect(toggle).toHaveBeenCalledWith(3);expect(list.reload).toHaveBeenCalledTimes(1);
  await ReactTestRenderer.act(async()=>tree.unmount());
 });
@@ -89,7 +90,7 @@ test('d20f099: admin hide asks for confirmation and a failed PATCH is not retrie
  const alert=jest.spyOn(Alert,'alert').mockImplementation((_title,_message,buttons)=>{buttons?.find(b=>b.text==='Ẩn')?.onPress?.();});
  let tree!:ReactTestRenderer.ReactTestRenderer;
  await ReactTestRenderer.act(async()=>{tree=ReactTestRenderer.create(<AdminCommentsScreen/>);});
- await ReactTestRenderer.act(async()=>{tree.root.findAllByType(TextButton).find(n=>n.props.accessibilityLabel==='Ẩn bình luận #3')!.props.onPress();});
+ await press(tree,'Ẩn bình luận #3');
  expect(alert).toHaveBeenCalledTimes(1);expect(toggle).toHaveBeenCalledTimes(1);expect(list.reload).not.toHaveBeenCalled();
  await ReactTestRenderer.act(async()=>tree.unmount());
 });
@@ -97,9 +98,10 @@ test('report cards show the status in Vietnamese',async()=>{
  list.items=[report,{...report,id:2,status:'resolved'},{...report,id:3,status:'dismissed'}] as never;
  let tree!:ReactTestRenderer.ReactTestRenderer;
  await ReactTestRenderer.act(async()=>{tree=ReactTestRenderer.create(<AdminReportsScreen/>);});
- // Each card shows its status as a badge (icon + Vietnamese label).
- expect(tree.root.findAllByType(StatusBadge).map(n=>n.props.label)).toEqual(['Chờ xử lý','Đã xử lý','Đã bỏ qua']);
+ // Each card shows its status as a dot plus its Vietnamese name.
  const texts=tree.root.findAllByType(Text).map((n:ReactTestRenderer.ReactTestInstance)=>[n.props.children].flat().join(''));
+ // Each name appears twice: once as a filter chip, once on its card.
+ for(const label of ['Chờ xử lý','Đã xử lý','Đã bỏ qua']) expect(texts.filter((t:string)=>t===label)).toHaveLength(2);
  expect(texts.some((t:string)=>/^(pending|resolved|dismissed)$/.test(t))).toBe(false);
  await ReactTestRenderer.act(async()=>tree.unmount());
 });
