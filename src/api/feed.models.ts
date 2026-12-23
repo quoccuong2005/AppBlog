@@ -25,8 +25,7 @@ export interface FeedPost {
   likes_count: number;
   is_liked: boolean;
   /**
-   * false: the server sent no like data (GET /posts lists omit it), so
-   * likes_count/is_liked are placeholders and must not drive a like toggle.
+   * A feed toggle needs both the total and the current viewer's like state.
    */
   like_known: boolean;
   is_pinned: boolean;
@@ -57,6 +56,18 @@ export interface FeedPage {
 }
 
 const statuses = new Set<string>(['pending', 'approved', 'rejected', 'hidden']);
+const likeStates = new Set<unknown>([
+  true,
+  false,
+  0,
+  1,
+  'true',
+  'false',
+  '0',
+  '1',
+  't',
+  'f',
+]);
 
 function text(value: unknown) {
   return typeof value === 'string' && value.trim() ? value : null;
@@ -76,6 +87,7 @@ function positiveId(value: unknown) {
 export function parseFeedPost(value: unknown): FeedPost {
   const post = record(value);
   const id = positiveId(post.id);
+  const likesCount = post.likes_count ?? post.like_count;
   if (
     id === null ||
     typeof post.title !== 'string' ||
@@ -107,12 +119,12 @@ export function parseFeedPost(value: unknown): FeedPost {
       post.comment_count === undefined || post.comment_count === null
         ? null
         : count(post.comment_count),
-    likes_count: count(post.likes_count ?? post.like_count),
+    likes_count: count(likesCount),
     is_liked: isTrue(post.is_liked),
     like_known:
-      post.likes_count !== undefined ||
-      post.like_count !== undefined ||
-      post.is_liked !== undefined,
+      likesCount !== null &&
+      likesCount !== undefined &&
+      likeStates.has(post.is_liked),
     is_pinned: isTrue(post.is_pinned),
     comment_locked: isTrue(post.comment_locked),
     reject_reason: text(post.reject_reason ?? post.rejection_reason),

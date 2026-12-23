@@ -386,22 +386,23 @@ test('guests liking from the feed get the sign-in sheet and no request', async (
   }
 });
 
-test('feed rows hide the like button when the list sends no like data', async () => {
-  const bare = post(11);
-  delete (bare as Record<string, unknown>).likes_count;
-  delete (bare as Record<string, unknown>).is_liked;
-  const app = await signInAs('user', config =>
-    config.method === 'get' && config.url === '/posts'
-      ? { data: { posts: [bare], total: 1 } }
-      : undefined,
-  );
-  expect(texts(app)).toContain('Bài 11');
-  expect(
-    app.root.findAll(
-      node =>
-        typeof node.props.accessibilityLabel === 'string' &&
-        node.props.accessibilityLabel.startsWith('Thích,'),
-    ),
-  ).toHaveLength(0);
-  expect(calls.some(call => call.startsWith('POST'))).toBe(false);
-});
+test.each([undefined, 2])(
+  'feed hides the like button without a viewer state (total=%s)',
+  async likesCount => {
+    const bare = { ...post(11), likes_count: likesCount, is_liked: undefined };
+    const app = await signInAs('user', config =>
+      config.method === 'get' && config.url === '/posts'
+        ? { data: { posts: [bare], total: 1 } }
+        : undefined,
+    );
+    expect(texts(app)).toContain('Bài 11');
+    expect(
+      app.root.findAll(
+        node =>
+          typeof node.props.accessibilityLabel === 'string' &&
+          node.props.accessibilityLabel.startsWith('Thích,'),
+      ),
+    ).toHaveLength(0);
+    expect(calls.some(call => call.startsWith('POST'))).toBe(false);
+  },
+);
