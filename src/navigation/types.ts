@@ -36,6 +36,8 @@ export type AdminTabParams = {
 };
 
 export type RootStackParams = {
+  /** First launch while signed out: intro steps and the start screen. */
+  Welcome: undefined;
   Auth: NavigatorScreenParams<AuthStackParams> | undefined;
   Main: NavigatorScreenParams<MainTabParams> | undefined;
   EditProfile: undefined;

@@ -1,6 +1,6 @@
 // Shared primitives used by every screen. The public names and props are kept
 // stable; their look comes from the Editorial Violet design system (src/design).
-import React, { useState, type ReactNode } from 'react';
+import React, { useContext, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -20,6 +20,7 @@ import { Icon, type IconName } from '../design/Icon';
 import { AnimatedNotice, type NoticeTone } from '../design/Feedback';
 import { FadeIn, PressableScale } from '../design/Motion';
 import { LogoMark } from './LogoMark';
+import { TabBarInsetContext } from '../navigation/tabBarVisibility';
 import {
   COMPACT_FONT_SCALE,
   HEADING_FONT_SCALE,
@@ -347,6 +348,7 @@ export function Screen({
   bottom = false,
   right,
   grouped = false,
+  underTabBar = false,
 }: {
   children: ReactNode;
   /** Root screens (no `back`) show it as an iOS large title. */
@@ -359,13 +361,24 @@ export function Screen({
   right?: ReactNode;
   /** iOS grouped background (#F2F2F7) for settings-style screens. */
   grouped?: boolean;
+  /**
+   * In the reader tabs the tab bar floats over the screen, so content is kept
+   * above it. A feed that scrolls under the bar (Home) sets this and pads its
+   * own list instead.
+   */
+  underTabBar?: boolean;
 }) {
+  const tabBarInset = useContext(TabBarInsetContext);
   return (
     <SafeAreaView
       edges={
         bottom ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']
       }
-      style={[styles.screen, grouped && styles.screenGrouped]}
+      style={[
+        styles.screen,
+        grouped && styles.screenGrouped,
+        !underTabBar && tabBarInset > 0 && { paddingBottom: tabBarInset },
+      ]}
     >
       {title && !back ? (
         <View style={styles.largeBar}>
