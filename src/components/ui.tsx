@@ -518,6 +518,11 @@ export const shared = StyleSheet.create({
     paddingBottom: space.xxl,
     gap: space.sm,
   },
+  /** Post lists: rows sit edge to edge, divided by their own hairline. */
+  feedList: {
+    paddingHorizontal: spacing.gutter,
+    paddingBottom: space.xxl,
+  },
 });
 
 const styles = StyleSheet.create({
@@ -599,7 +604,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   textPressed: { opacity: 0.55 },
-  link: { fontSize: 15, lineHeight: 20, fontWeight: '500' },
+  link: { fontSize: 15, lineHeight: 20, fontWeight: '600' },
   brand: {
     flexDirection: 'row',
     alignItems: 'center',

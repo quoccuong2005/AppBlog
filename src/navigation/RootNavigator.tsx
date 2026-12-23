@@ -19,6 +19,7 @@ import {
 } from '../components/SignInPrompt';
 import { useReducedMotion } from '../design/useReducedMotion';
 import { tabScreenOptions } from './tabOptions';
+import { ComposeTabIcon } from './TabIcon';
 import {
   ForgotPasswordScreen,
   LoginScreen,
@@ -78,6 +79,9 @@ const tabIcons: Record<keyof MainTabParams, IconName> = {
   Notifications: 'bell',
   Profile: 'user',
 };
+
+/** The compose tab shows only its tile; VoiceOver still reads "Viết bài". */
+const hiddenLabel = () => null;
 
 function AuthNavigator() {
   return (
@@ -150,7 +154,12 @@ function MainTabs() {
       <Tab.Screen
         name="Create"
         component={CreateTab}
-        options={{ title: 'Viết bài' }}
+        options={{
+          title: 'Viết bài',
+          tabBarLabel: hiddenLabel,
+          tabBarAccessibilityLabel: 'Viết bài',
+          tabBarIcon: ({ focused }) => <ComposeTabIcon focused={focused} />,
+        }}
       />
       <Tab.Screen
         name="Notifications"

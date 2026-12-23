@@ -25,7 +25,7 @@ import { ev, space, text } from '../design/tokens';
 import { usePagedList } from '../hooks/usePagedList';
 import { useSubmission } from '../hooks/useSubmission';
 import type { FeedTabProps } from '../navigation/feedTypes';
-import { colors } from '../theme';
+import { colors, spacing } from '../theme';
 
 const listNotifications = (
   page: number,
@@ -266,7 +266,12 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: '#D1D1D6',
   },
-  unread: {},
+  // Unread rows sit on a grey wash that runs edge to edge.
+  unread: {
+    backgroundColor: ev.highlight,
+    marginHorizontal: -spacing.gutter,
+    paddingHorizontal: spacing.gutter,
+  },
   mark: {
     width: 36,
     height: 36,

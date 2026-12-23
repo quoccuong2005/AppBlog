@@ -18,16 +18,16 @@ export const ev = {
   selected: colors.accent,
   onSelected: '#FFFFFF',
   scrim: 'rgba(0, 0, 0, 0.35)',
-  highlight: '#EEEAFB',
+  highlight: '#F2F2F7',
   infoBg: colors.violetWash,
   /** Text and chrome on the deep-ink hero surface. */
   onHero: '#FFFFFF',
-  onHeroMuted: '#D9D0EC',
-  heroChip: 'rgba(217, 204, 251, 0.14)',
-  heroRing: 'rgba(217, 204, 251, 0.55)',
+  onHeroMuted: '#D1D1D6',
+  heroChip: 'rgba(255, 255, 255, 0.14)',
+  heroRing: 'rgba(255, 255, 255, 0.55)',
   /** Darkening shade over photos so overlaid text keeps contrast. */
-  imageShade: 'rgba(20, 12, 40, 0.32)',
-  imageShadeStrong: 'rgba(29, 19, 55, 0.55)',
+  imageShade: 'rgba(0, 0, 0, 0.32)',
+  imageShadeStrong: 'rgba(0, 0, 0, 0.55)',
   info: colors.accentDark,
 } as const;
 
@@ -83,12 +83,13 @@ export const text = StyleSheet.create({
     letterSpacing: -0.08,
     color: ev.muted,
   },
-  /** Small sentence-case kicker (category, section context). Never uppercase. */
+  /** Small sentence-case kicker (category, section context). Never uppercase.
+   *  Grey so it reads as a label above the title, not as a second heading. */
   overline: {
     fontSize: 13,
     lineHeight: 18,
     fontWeight: '600',
-    color: ev.accent,
+    color: ev.muted,
   },
   /** Long-form reading text (post body). */
   reading: {

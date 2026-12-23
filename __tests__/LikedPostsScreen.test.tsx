@@ -9,6 +9,12 @@ import {Button} from '../src/components/ui';
 import type {RootStackParams} from '../src/navigation/types';
 import {LikedPostsScreen} from '../src/screens/LikedPostsScreen';
 
+// The post rows can like from the list; in the app they always sit under the
+// AuthProvider, which this screen test does not mount.
+jest.mock('../src/auth/useRequireSignIn', () => ({
+  useRequireSignIn: () => () => true,
+}));
+
 const Stack = createNativeStackNavigator<RootStackParams>();
 const post = parseFeedPost({id: 7, title: 'Bài test', slug: 'bai-test'});
 let tree: ReactTestRenderer.ReactTestRenderer;

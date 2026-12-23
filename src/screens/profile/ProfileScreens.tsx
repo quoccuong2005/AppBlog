@@ -64,21 +64,29 @@ export function UserProfileScreen() {
         {refresh.error && <Notice message={refresh.error} />}
         <FadeIn style={styles.identity}>
           <View style={styles.identityTop}>
-            <Avatar name={user.name} uri={user.avatar} size={60} />
             <View style={styles.identityText}>
               <Text
+                accessibilityRole="header"
                 maxFontSizeMultiplier={HEADING_FONT_SCALE}
                 style={styles.identityName}
               >
                 {user.name}
               </Text>
-              <Text style={type.muted}>{user.email}</Text>
               <Text style={styles.role}>
                 {user.role === 'admin' ? 'Quản trị viên' : 'Thành viên'}
               </Text>
+              <Text style={type.muted} numberOfLines={1}>
+                {user.email}
+              </Text>
             </View>
+            <Avatar name={user.name} uri={user.avatar} size={72} />
           </View>
           {!!user.bio && <Text style={styles.identityBio}>{user.bio}</Text>}
+          <Button
+            label="Sửa hồ sơ"
+            variant="secondary"
+            onPress={() => navigation.navigate('EditProfile')}
+          />
         </FadeIn>
         {user.role === 'admin' && (
           <MenuGroup title="Blog">
@@ -108,12 +116,6 @@ export function UserProfileScreen() {
           </MenuGroup>
         )}
         <MenuGroup title="Tài khoản">
-          <MenuRow
-            title="Sửa hồ sơ"
-            detail="Tên, ảnh đại diện, giới thiệu"
-            icon="edit-3"
-            onPress={() => navigation.navigate('EditProfile')}
-          />
           <MenuRow
             title="Đổi mật khẩu"
             icon="lock"
@@ -334,17 +336,17 @@ const styles = StyleSheet.create({
   identityTop: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   identityText: { flex: 1, gap: 1 },
   identityName: {
-    fontSize: 20,
-    lineHeight: 25,
-    fontWeight: '600',
+    fontSize: 24,
+    lineHeight: 30,
+    fontWeight: '800',
+    letterSpacing: -0.3,
     color: colors.ink,
   },
   role: {
     fontSize: 13,
     lineHeight: 18,
     fontWeight: '600',
-    color: colors.accent,
-    marginTop: 2,
+    color: colors.ink,
   },
   identityBio: { ...StyleSheet.flatten(type.muted), color: colors.ink },
   editContent: { flexGrow: 1, gap: 16 },

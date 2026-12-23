@@ -24,6 +24,11 @@ export interface FeedPost {
   comment_count: number | null;
   likes_count: number;
   is_liked: boolean;
+  /**
+   * false: the server sent no like data (GET /posts lists omit it), so
+   * likes_count/is_liked are placeholders and must not drive a like toggle.
+   */
+  like_known: boolean;
   is_pinned: boolean;
   comment_locked: boolean;
   reject_reason: string | null;
@@ -104,6 +109,10 @@ export function parseFeedPost(value: unknown): FeedPost {
         : count(post.comment_count),
     likes_count: count(post.likes_count ?? post.like_count),
     is_liked: isTrue(post.is_liked),
+    like_known:
+      post.likes_count !== undefined ||
+      post.like_count !== undefined ||
+      post.is_liked !== undefined,
     is_pinned: isTrue(post.is_pinned),
     comment_locked: isTrue(post.comment_locked),
     reject_reason: text(post.reject_reason ?? post.rejection_reason),

@@ -690,3 +690,27 @@ export function toHtml(content: string) {
   }
   return markdown.render(tabsToTables(tidyMarkdown(content)));
 }
+
+/**
+ * A short plain-text preview of a post for list rows. The API's `excerpt` is
+ * the start of the raw content (Markdown or HTML), so markup is dropped:
+ * code blocks, math, tags, link targets, emphasis and heading markers.
+ */
+export function plainExcerpt(source: string | null | undefined, max = 220) {
+  if (!source) {
+    return '';
+  }
+  const plain = source
+    .replace(/```[\s\S]*?(```|$)/g, ' ')
+    .replace(/\$\$[\s\S]*?(\$\$|$)/g, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, '')
+    .replace(/^\s*([-*_]\s*){3,}$/gm, ' ')
+    .replace(/[*_~`|]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return plain.length > max ? `${plain.slice(0, max).trimEnd()}…` : plain;
+}

@@ -193,14 +193,6 @@ export function CommentSection({
           >
             Bình luận
           </Text>
-          {comments.count !== null && (
-            <Text
-              maxFontSizeMultiplier={HEADING_FONT_SCALE}
-              style={styles.titleCount}
-            >
-              {String(comments.count)}
-            </Text>
-          )}
         </View>
         {comments.hasLoaded && comments.count === null && (
           <Text
@@ -330,11 +322,6 @@ const styles = StyleSheet.create({
   section: { gap: space.sm, marginTop: space.md, paddingBottom: space.lg },
   headerRow: { gap: space.xxs },
   titleRow: { flexDirection: 'row', alignItems: 'baseline', gap: space.xs },
-  titleCount: {
-    ...StyleSheet.flatten(text.headline),
-    fontWeight: '400',
-    color: ev.muted,
-  },
   guest: {
     minHeight: 44,
     flexDirection: 'row',

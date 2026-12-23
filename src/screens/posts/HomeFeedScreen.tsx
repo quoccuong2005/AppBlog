@@ -11,9 +11,7 @@ import type {
   FeedPost,
   FeedSort,
 } from '../../api/feed.models';
-import { useAuth } from '../../auth/AuthContext';
 import { FeedFooter } from '../../components/feed/FeedFooter';
-import { PinnedBanner } from '../../components/feed/PinnedBanner';
 import {
   EmptyState,
   Notice,
@@ -26,7 +24,7 @@ import {
   HomeCategoryChips,
   HomeHeader,
   HomePostCard,
-  HomeSectionBar,
+  HomeSortChip,
 } from '../../components/home/HomeFeedParts';
 import { FadeIn } from '../../design/Motion';
 import { ListSkeleton } from '../../design/Skeleton';
@@ -43,7 +41,6 @@ export function HomeFeedScreen() {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParams>>();
   const back = navigation.getState()?.type === 'stack';
-  const { state } = useAuth();
   const [categories, setCategories] = useState<FeedCategory[]>([]);
   const [selected, setSelected] = useState<CategoryRef>(HOME_ALL);
   const [sort, setSort] = useState<FeedSort>('newest');
@@ -87,7 +84,8 @@ export function HomeFeedScreen() {
     () => (showAll ? list.items.filter(post => !post.is_pinned) : list.items),
     [list.items, showAll],
   );
-  const data = regular;
+  // Pinned posts lead the list as ordinary rows marked "Đã ghim".
+  const data = useMemo(() => [...pinned, ...regular], [pinned, regular]);
 
   const openPost = useCallback(
     (post: FeedPost) => navigation.navigate('PostDetail', { slug: post.slug }),
@@ -104,7 +102,7 @@ export function HomeFeedScreen() {
       <FlatList
         data={data}
         style={shared.contentWidth}
-        contentContainerStyle={shared.list}
+        contentContainerStyle={shared.feedList}
         keyExtractor={post => String(post.id)}
         renderItem={({ item, index }) => (
           <FadeIn index={index}>
@@ -118,7 +116,6 @@ export function HomeFeedScreen() {
         ListHeaderComponent={
           <View style={styles.header}>
             <HomeHeader
-              userName={state.user?.name}
               onSearch={() => navigation.navigate('Search')}
               onBack={back ? navigation.goBack : undefined}
             />
@@ -126,12 +123,7 @@ export function HomeFeedScreen() {
               categories={categories}
               selectedId={selected.id}
               onSelect={setSelected}
-            />
-            <PinnedBanner posts={pinned} onPress={openPost} />
-            <HomeSectionBar
-              title={showAll ? 'Bài viết' : selected.name}
-              sort={sort}
-              onSort={setSort}
+              trailing={<HomeSortChip sort={sort} onSort={setSort} />}
             />
             {list.error && list.items.length > 0 && (
               <Notice message={list.error} />
@@ -146,7 +138,7 @@ export function HomeFeedScreen() {
               <Notice message={list.error} />
               <TextButton label="Thử lại" onPress={list.reload} />
             </View>
-          ) : pinned.length ? undefined : (
+          ) : (
             <EmptyState
               icon="file-text"
               title="Chưa có bài viết nào"
@@ -183,5 +175,5 @@ export function HomeFeedScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: { gap: 14, paddingBottom: 4 },
+  header: { gap: 4 },
 });

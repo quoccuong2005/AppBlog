@@ -1,10 +1,11 @@
-// Direction A (minimal iOS) post-list building blocks: large-title header,
-// text category tabs with a sliding underline, the sort menu and the post row.
+// Threads-style post-list building blocks: compact brand header, category
+// pills with the sort pill, and the post row (avatar, byline, title, excerpt,
+// cover, like and comment actions).
 // `HomePostCard` is the single post row of the app (feed/PostCard re-exports it).
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActionSheetIOS,
-  Animated,
+  Alert,
   Platform,
   Pressable,
   ScrollView,
@@ -19,8 +20,11 @@ import type {
   FeedPost,
   FeedSort,
 } from '../../api/feed.models';
-import { compactNumber, timeAgo } from '../../utils/postFormat';
-import { Icon, IconButton, type IconName } from '../ui';
+import { compactNumber, plainExcerpt, timeAgo } from '../../utils/postFormat';
+import { feedApi } from '../../api/feed.api';
+import { errorMessage } from '../../api/client';
+import { useRequireSignIn } from '../../auth/useRequireSignIn';
+import { Avatar, Icon, IconButton } from '../ui';
 import { isImageUrl, PostImage } from '../feed/PostImage';
 import { useLargeText } from '../../design/useLargeText';
 import { useReducedMotion } from '../../design/useReducedMotion';
@@ -28,7 +32,6 @@ import {
   COMPACT_FONT_SCALE,
   HEADING_FONT_SCALE,
   ev,
-  space,
   text,
 } from '../../design/tokens';
 import { spacing } from '../../theme';
@@ -37,162 +40,99 @@ const SEPARATOR = '#D1D1D6';
 
 /* ------------------------------------------------------------------ header */
 
-export function greetingFor(hour: number): string {
-  if (hour < 11) {
-    return 'Chào buổi sáng';
-  }
-  if (hour < 18) {
-    return 'Chào buổi chiều';
-  }
-  return 'Chào buổi tối';
-}
-
 export function HomeHeader({
-  userName,
   onSearch,
   onBack,
 }: {
-  userName?: string | null;
   onSearch: () => void;
   /** Shown when the feed is pushed on a stack (admin "Xem blog"). */
   onBack?: () => void;
 }) {
-  const greeting = greetingFor(new Date().getHours());
   return (
-    <View>
-      <View style={styles.toolbar}>
-        {onBack && (
-          <View style={styles.toolbarBack}>
-            <IconButton label="Quay lại" name="chevron-left" onPress={onBack} />
-          </View>
-        )}
-        <IconButton label="Tìm kiếm" name="search" onPress={onSearch} />
-      </View>
+    <View style={styles.toolbar}>
+      {onBack && (
+        <View style={styles.toolbarBack}>
+          <IconButton label="Quay lại" name="chevron-left" onPress={onBack} />
+        </View>
+      )}
       <Text
         accessibilityRole="header"
-        style={text.largeTitle}
+        style={[styles.brand, styles.grow]}
         maxFontSizeMultiplier={HEADING_FONT_SCALE}
       >
-        Trang chủ
+        AppBlog
       </Text>
-      <Text style={styles.greeting} maxFontSizeMultiplier={COMPACT_FONT_SCALE}>
-        {userName ? `${greeting}, ${userName}` : greeting}
-      </Text>
+      <IconButton label="Tìm kiếm" name="search" onPress={onSearch} />
     </View>
   );
 }
 
-/* ---------------------------------------------------------- category tabs */
+/* ---------------------------------------------------------- category chips */
 
 export const HOME_ALL: CategoryRef = { id: null, name: 'Tất cả', slug: null };
 
-type TabLayout = { x: number; width: number };
-const INDICATOR_BASE = 100;
-
 /**
- * Text tabs for categories. The violet underline slides and stretches to the
- * selected tab (native-driver translate + scale; it jumps with Reduce Motion),
- * and the strip scrolls so the selected tab stays in view.
+ * Category pills: the selected one is filled ink, the rest outlined. The
+ * strip scrolls so the selected pill stays in view; `trailing` (the sort
+ * pill) sits at the end of the same row.
  */
 export function HomeCategoryChips({
   categories,
   selectedId,
   onSelect,
+  trailing,
 }: {
   categories: FeedCategory[];
   selectedId: number | null;
   onSelect: (category: CategoryRef) => void;
+  trailing?: React.ReactNode;
 }) {
   const reduced = useReducedMotion();
-  // Categories with posts first (stable for equal counts).
-  const tabs = useMemo<Array<CategoryRef & { count?: number }>>(() => {
-    const sorted = categories
-      .map((category, index) => ({ category, index }))
-      .sort(
-        (a, b) =>
-          Number(b.category.post_count > 0) -
-            Number(a.category.post_count > 0) || a.index - b.index,
-      )
-      .map(entry => entry.category);
-    return [
+  const tabs = useMemo<Array<CategoryRef & { count?: number }>>(
+    () => [
       HOME_ALL,
-      ...sorted.map(c => ({
+      ...categories.map(c => ({
         id: c.id,
         name: c.name,
         slug: c.slug,
         count: c.post_count,
       })),
-    ];
-  }, [categories]);
+    ],
+    [categories],
+  );
 
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const [layouts, setLayouts] = useState<Record<string, TabLayout>>({});
-  const translateX = useRef(new Animated.Value(0)).current;
-  const scaleX = useRef(new Animated.Value(0)).current;
-  const placed = useRef(false);
+  const layouts = useRef<Record<string, number>>({});
   const key = String(selectedId ?? 'all');
-  const target = layouts[key];
 
   useEffect(() => {
-    if (!target) {
-      return;
+    const x = layouts.current[key];
+    if (x !== undefined) {
+      scroll.current?.scrollTo({
+        x: Math.max(0, x - spacing.gutter),
+        animated: !reduced,
+      });
     }
-    const x = target.x + target.width / 2 - INDICATOR_BASE / 2;
-    const scale = target.width / INDICATOR_BASE;
-    scroll.current?.scrollTo({
-      x: Math.max(0, target.x - spacing.gutter),
-      animated: !reduced && placed.current,
-    });
-    if (reduced || !placed.current) {
-      translateX.setValue(x);
-      scaleX.setValue(scale);
-      placed.current = true;
-      return;
-    }
-    const animation = Animated.parallel([
-      Animated.spring(translateX, {
-        toValue: x,
-        friction: 9,
-        tension: 90,
-        useNativeDriver: true,
-      }),
-      Animated.spring(scaleX, {
-        toValue: scale,
-        friction: 9,
-        tension: 90,
-        useNativeDriver: true,
-      }),
-    ]);
-    animation.start();
-    return () => animation.stop();
-  }, [target, reduced, translateX, scaleX]);
-
-  const onTabLayout = (id: string) => (event: LayoutChangeEvent) => {
-    const { x, width } = event.nativeEvent.layout;
-    setLayouts(current =>
-      current[id]?.x === x && current[id]?.width === width
-        ? current
-        : { ...current, [id]: { x, width } },
-    );
-  };
+  }, [key, reduced]);
 
   return (
-    <View style={styles.tabsWrap}>
+    <View style={styles.chipsWrap}>
       <ScrollView
         ref={scroll}
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.tabs}
+        contentContainerStyle={styles.chips}
         accessibilityLabel="Danh mục"
       >
         {tabs.map(tab => {
           const id = String(tab.id ?? 'all');
           const active = tab.id === selectedId;
-          const empty = tab.count === 0;
           return (
             <Pressable
               key={id}
-              onLayout={onTabLayout(id)}
+              onLayout={(event: LayoutChangeEvent) => {
+                layouts.current[id] = event.nativeEvent.layout.x;
+              }}
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
               accessibilityLabel={
@@ -203,36 +143,29 @@ export function HomeCategoryChips({
               onPress={() =>
                 onSelect({ id: tab.id, name: tab.name, slug: tab.slug })
               }
-              style={({ pressed }) => [styles.tab, pressed && styles.pressed]}
+              hitSlop={{ top: 5, bottom: 5 }}
+              style={({ pressed }) => [
+                styles.chip,
+                active && styles.chipActive,
+                pressed && styles.pressed,
+              ]}
             >
               <Text
                 maxFontSizeMultiplier={COMPACT_FONT_SCALE}
-                style={[
-                  styles.tabText,
-                  active && styles.tabTextActive,
-                  empty && !active && styles.tabTextEmpty,
-                ]}
+                style={[styles.chipText, active && styles.chipTextActive]}
               >
                 {tab.name}
               </Text>
             </Pressable>
           );
         })}
-        {target && (
-          <Animated.View
-            pointerEvents="none"
-            style={[
-              styles.indicator,
-              { transform: [{ translateX }, { scaleX }] },
-            ]}
-          />
-        )}
+        {trailing}
       </ScrollView>
     </View>
   );
 }
 
-/* ------------------------------------------------------ section + sorting */
+/* ----------------------------------------------------------------- sorting */
 
 const SORTS: Array<{ key: FeedSort; label: string }> = [
   { key: 'newest', label: 'Mới nhất' },
@@ -240,17 +173,14 @@ const SORTS: Array<{ key: FeedSort; label: string }> = [
   { key: 'oldest', label: 'Cũ nhất' },
 ];
 
-/** Section title with the sort control: a native iOS menu of the three sorts. */
-export function HomeSectionBar({
-  title,
+/** Sort pill: opens the native iOS menu of the three sorts. */
+export function HomeSortChip({
   sort,
   onSort,
 }: {
-  title: string;
   sort: FeedSort;
   onSort: (sort: FeedSort) => void;
 }) {
-  const large = useLargeText();
   const current = SORTS.find(option => option.key === sort) ?? SORTS[0];
 
   const openMenu = () => {
@@ -275,32 +205,23 @@ export function HomeSectionBar({
   };
 
   return (
-    <View style={[styles.section, large && styles.sectionStacked]}>
-      <Text
-        accessibilityRole="header"
-        style={[text.headline, styles.grow]}
-        numberOfLines={large ? undefined : 1}
-        maxFontSizeMultiplier={HEADING_FONT_SCALE}
-      >
-        {title}
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Sắp xếp: ${current.label}`}
+      accessibilityHint="Mở danh sách cách sắp xếp bài viết"
+      onPress={openMenu}
+      hitSlop={{ top: 5, bottom: 5 }}
+      style={({ pressed }) => [
+        styles.chip,
+        styles.sortChip,
+        pressed && styles.pressed,
+      ]}
+    >
+      <Text maxFontSizeMultiplier={COMPACT_FONT_SCALE} style={styles.chipText}>
+        {current.label}
       </Text>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Sắp xếp: ${current.label}`}
-        accessibilityHint="Mở danh sách cách sắp xếp bài viết"
-        onPress={openMenu}
-        hitSlop={8}
-        style={({ pressed }) => [styles.sortButton, pressed && styles.dim]}
-      >
-        <Text
-          maxFontSizeMultiplier={COMPACT_FONT_SCALE}
-          style={styles.sortText}
-        >
-          {current.label}
-        </Text>
-        <Icon name="chevron-down" size={16} color={ev.accent} />
-      </Pressable>
-    </View>
+      <Icon name="chevron-down" size={15} color={ev.ink} />
+    </Pressable>
   );
 }
 
@@ -312,28 +233,68 @@ type CardProps = {
   onPressCategory?: (category: CategoryRef) => void;
 };
 
-function cardHint(post: FeedPost): string {
+function cardHint(post: FeedPost, excerpt: string): string {
   const parts = [
-    post.category_name,
     post.author_name ?? 'Ẩn danh',
+    post.category_name,
     timeAgo(post.created_at),
-    `${post.likes_count} lượt thích`,
+    excerpt,
   ];
-  if (post.comment_count !== null) {
-    parts.push(`${post.comment_count} bình luận`);
-  }
   return parts.filter(Boolean).join(', ');
 }
 
-function Stat({ icon, value }: { icon: IconName; value: number }) {
-  return (
-    <View style={styles.stat}>
-      <Icon name={icon} size={12} color={ev.muted} />
-      <Text maxFontSizeMultiplier={COMPACT_FONT_SCALE} style={styles.metaText}>
-        {compactNumber(value)}
-      </Text>
-    </View>
-  );
+type LikeState = { liked: boolean; likes: number };
+
+/**
+ * Like from the list: optimistic, one request at a time, rolled back with an
+ * alert when the server refuses. Guests get the sign-in sheet instead. The
+ * local value follows the post again whenever the list reloads it.
+ */
+function useCardLike(post: FeedPost) {
+  const requireSignIn = useRequireSignIn();
+  const [local, setLocal] = useState<LikeState | null>(null);
+  const busy = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    setLocal(null);
+  }, [post.id, post.is_liked, post.likes_count]);
+
+  const value = local ?? { liked: post.is_liked, likes: post.likes_count };
+  const toggle = async () => {
+    if (busy.current || !requireSignIn('Đăng nhập để thích bài viết.')) {
+      return;
+    }
+    busy.current = true;
+    const previous = value;
+    const liked = !previous.liked;
+    setLocal({
+      liked,
+      likes: Math.max(0, previous.likes + (liked ? 1 : -1)),
+    });
+    try {
+      const result = await feedApi.toggleLike(post.id);
+      if (mounted.current) {
+        setLocal(current => ({
+          liked: result.liked ?? current?.liked ?? liked,
+          likes: result.likes ?? current?.likes ?? previous.likes,
+        }));
+      }
+    } catch (failure) {
+      if (mounted.current) {
+        setLocal(previous);
+      }
+      Alert.alert('Không thể thích bài viết', errorMessage(failure));
+    } finally {
+      busy.current = false;
+    }
+  };
+  return { ...value, toggle };
 }
 
 function HomePostCardBase({ post, onPress, onPressCategory }: CardProps) {
@@ -341,26 +302,59 @@ function HomePostCardBase({ post, onPress, onPressCategory }: CardProps) {
   const author = post.author_name ?? 'Ẩn danh';
   const hasImage = isImageUrl(post.thumbnail);
   const category = post.category_name;
+  const excerpt = useMemo(() => plainExcerpt(post.excerpt), [post.excerpt]);
+  const like = useCardLike(post);
   const canOpenCategory = Boolean(
     onPressCategory && post.category_slug && category,
   );
+  const time = timeAgo(post.created_at);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={post.title}
-      accessibilityHint={cardHint(post)}
+      accessibilityHint={cardHint(post, excerpt)}
+      // The row is one VoiceOver element on iOS, so its inner buttons are
+      // offered as actions (swipe up/down) instead.
+      accessibilityActions={
+        post.like_known
+          ? [
+              { name: 'like', label: like.liked ? 'Bỏ thích' : 'Thích' },
+              { name: 'comments', label: 'Xem bình luận' },
+            ]
+          : [{ name: 'comments', label: 'Xem bình luận' }]
+      }
+      onAccessibilityAction={event => {
+        if (event.nativeEvent.actionName === 'like') {
+          like.toggle();
+        } else {
+          onPress(post);
+        }
+      }}
       onPress={() => onPress(post)}
       style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
     >
-      <View style={styles.rowText}>
-        <View style={styles.kicker}>
-          {post.is_pinned && (
-            <View style={styles.pin}>
-              <Icon name="bookmark" size={12} color={ev.accent} />
-              <Text style={styles.pinText}>Đã ghim</Text>
-            </View>
-          )}
-          {category && (
+      <Avatar name={author} uri={post.author_avatar} size={36} />
+      <View style={styles.rowBody}>
+        {post.is_pinned && (
+          <View style={styles.pin}>
+            <Icon name="bookmark" size={12} color={ev.muted} />
+            <Text
+              maxFontSizeMultiplier={COMPACT_FONT_SCALE}
+              style={styles.pinText}
+            >
+              Đã ghim
+            </Text>
+          </View>
+        )}
+        <View style={styles.byline}>
+          <Text
+            maxFontSizeMultiplier={COMPACT_FONT_SCALE}
+            style={styles.author}
+            numberOfLines={1}
+          >
+            {author}
+          </Text>
+          {category ? (
             <Pressable
               hitSlop={10}
               disabled={!canOpenCategory}
@@ -373,16 +367,26 @@ function HomePostCardBase({ post, onPress, onPressCategory }: CardProps) {
                   slug: post.category_slug,
                 })
               }
+              style={styles.categoryLink}
             >
               <Text
                 maxFontSizeMultiplier={COMPACT_FONT_SCALE}
-                style={text.overline}
+                style={styles.bylineMuted}
                 numberOfLines={1}
               >
-                {category}
+                {`› ${category}`}
               </Text>
             </Pressable>
-          )}
+          ) : null}
+          {time ? (
+            <Text
+              maxFontSizeMultiplier={COMPACT_FONT_SCALE}
+              style={[styles.bylineMuted, styles.time]}
+              numberOfLines={1}
+            >
+              {time}
+            </Text>
+          ) : null}
         </View>
         <Text
           style={styles.title}
@@ -391,30 +395,60 @@ function HomePostCardBase({ post, onPress, onPressCategory }: CardProps) {
         >
           {post.title}
         </Text>
-        <View style={styles.meta}>
-          <Text
-            maxFontSizeMultiplier={COMPACT_FONT_SCALE}
-            style={[styles.metaText, styles.author]}
-            numberOfLines={1}
-          >
-            {author}
+        {excerpt ? (
+          <Text style={styles.excerpt} numberOfLines={large ? 4 : 2}>
+            {excerpt}
           </Text>
-          <Text
-            maxFontSizeMultiplier={COMPACT_FONT_SCALE}
-            style={styles.metaText}
-            numberOfLines={1}
-          >
-            {timeAgo(post.created_at)}
-          </Text>
-          <Stat icon="heart" value={post.likes_count} />
+        ) : null}
+        {hasImage && <PostImage uri={post.thumbnail} style={styles.cover} />}
+        <View style={styles.actions}>
+          {post.like_known && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Thích, ${like.likes} lượt`}
+              accessibilityState={{ selected: like.liked }}
+              onPress={like.toggle}
+              hitSlop={6}
+              style={({ pressed }) => [
+                styles.action,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Icon
+                name="heart"
+                size={19}
+                color={like.liked ? ev.danger : ev.muted}
+              />
+              <Text
+                maxFontSizeMultiplier={COMPACT_FONT_SCALE}
+                style={[styles.actionText, like.liked && styles.actionLiked]}
+              >
+                {compactNumber(like.likes)}
+              </Text>
+            </Pressable>
+          )}
           {post.comment_count !== null && (
-            <Stat icon="message-circle" value={post.comment_count} />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Bình luận, ${post.comment_count}`}
+              onPress={() => onPress(post)}
+              hitSlop={6}
+              style={({ pressed }) => [
+                styles.action,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Icon name="message-circle" size={19} color={ev.muted} />
+              <Text
+                maxFontSizeMultiplier={COMPACT_FONT_SCALE}
+                style={styles.actionText}
+              >
+                {compactNumber(post.comment_count)}
+              </Text>
+            </Pressable>
           )}
         </View>
       </View>
-      {hasImage && !large && (
-        <PostImage uri={post.thumbnail} style={styles.thumb} />
-      )}
     </Pressable>
   );
 }
@@ -425,86 +459,91 @@ export const HomePostCard = memo(HomePostCardBase);
 
 const styles = StyleSheet.create({
   grow: { flex: 1 },
-  dim: { opacity: 0.5 },
   pressed: { opacity: 0.55 },
 
   toolbar: {
     flexDirection: 'row',
-    justifyContent: 'flex-end',
+    alignItems: 'center',
     marginRight: -12,
-    minHeight: 44,
+    minHeight: 48,
   },
-  toolbarBack: { flex: 1, marginLeft: -12 },
-  greeting: { ...text.caption, fontSize: 15, lineHeight: 20, marginTop: 2 },
+  toolbarBack: { marginLeft: -12 },
+  brand: {
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: '800',
+    color: ev.ink,
+    letterSpacing: -0.5,
+  },
 
-  // Full-bleed tab strip with a hairline under it.
-  tabsWrap: {
+  // Full-bleed pill strip with a hairline under it.
+  chipsWrap: {
     marginHorizontal: -spacing.gutter,
+    paddingBottom: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: SEPARATOR,
   },
-  tabs: { paddingHorizontal: spacing.gutter, gap: 22 },
-  tab: {
-    minHeight: 44,
-    minWidth: 44,
+  chips: { paddingHorizontal: spacing.gutter, gap: 8 },
+  chip: {
+    minHeight: 34,
+    paddingHorizontal: 14,
+    borderRadius: 17,
+    borderWidth: 1,
+    borderColor: SEPARATOR,
+    backgroundColor: ev.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tabText: { fontSize: 15, fontWeight: '500', color: ev.muted },
-  tabTextActive: { fontWeight: '600', color: ev.ink },
-  tabTextEmpty: { color: ev.soft },
-  indicator: {
-    position: 'absolute',
-    left: 0,
-    bottom: 0,
-    width: INDICATOR_BASE,
-    height: 2,
-    borderRadius: 1,
-    backgroundColor: ev.accent,
-  },
-
-  section: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-  },
-  sectionStacked: { flexDirection: 'column', alignItems: 'flex-start' },
-  sortButton: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-  },
-  sortText: { fontSize: 15, color: ev.accent },
+  chipActive: { backgroundColor: ev.ink, borderColor: ev.ink },
+  chipText: { fontSize: 15, fontWeight: '600', color: ev.ink },
+  chipTextActive: { color: ev.surface },
+  sortChip: { flexDirection: 'row', gap: 4, paddingHorizontal: 12 },
 
   row: {
     flexDirection: 'row',
-    gap: 14,
-    paddingBottom: space.sm,
+    gap: 12,
+    paddingTop: 14,
+    paddingBottom: 6,
+    marginHorizontal: -spacing.gutter,
+    paddingHorizontal: spacing.gutter,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: SEPARATOR,
   },
-  rowPressed: { opacity: 0.6 },
-  rowText: { flex: 1, gap: 3 },
-  kicker: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  pin: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  pinText: { fontSize: 13, fontWeight: '600', color: ev.accent },
-  title: { ...text.title },
-  meta: {
+  rowPressed: { backgroundColor: ev.highlight },
+  rowBody: { flex: 1, minWidth: 0, gap: 3 },
+  pin: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  pinText: { fontSize: 13, fontWeight: '600', color: ev.muted },
+  byline: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
+  author: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '600',
+    color: ev.ink,
+    flexShrink: 0,
+    maxWidth: '55%',
+  },
+  categoryLink: { flexShrink: 1 },
+  bylineMuted: { fontSize: 15, lineHeight: 20, color: ev.muted },
+  time: { flexShrink: 0 },
+  title: { ...text.title, fontWeight: '700', marginTop: 1 },
+  excerpt: { fontSize: 15, lineHeight: 20, color: '#3A3A3C' },
+  cover: {
+    width: '100%',
+    aspectRatio: 16 / 9,
+    borderRadius: 12,
+    marginTop: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: SEPARATOR,
+  },
+  actions: { flexDirection: 'row', gap: 10, marginLeft: -8, marginTop: 2 },
+  action: {
+    minHeight: 40,
+    minWidth: 44,
+    paddingHorizontal: 8,
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
-    columnGap: 10,
-    rowGap: 2,
-    marginTop: 3,
+    gap: 5,
   },
-  metaText: {
-    fontSize: 13,
-    lineHeight: 18,
-    color: ev.muted,
-    fontVariant: ['tabular-nums'],
-  },
-  author: { flexShrink: 1, maxWidth: '60%' },
-  stat: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  thumb: { width: 76, height: 76, borderRadius: 10 },
+  actionText: { fontSize: 14, color: ev.muted, fontVariant: ['tabular-nums'] },
+  actionLiked: { color: ev.danger },
 });

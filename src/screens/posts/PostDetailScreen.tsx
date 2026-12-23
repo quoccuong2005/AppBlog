@@ -42,11 +42,7 @@ import { ev, HEADING_FONT_SCALE, space, text } from '../../design/tokens';
 import { invalidateFeed } from '../../hooks/useFeedSync';
 import type { FeedRootProps } from '../../navigation/feedTypes';
 import { colors, spacing } from '../../theme';
-import {
-  compactNumber,
-  formatDate,
-  STATUS_LABEL,
-} from '../../utils/postFormat';
+import { compactNumber, STATUS_LABEL, timeAgo } from '../../utils/postFormat';
 
 const REPORT_PRESETS = [
   'Spam / quảng cáo',
@@ -350,29 +346,72 @@ export function PostDetailScreen({
         }
       >
         <FadeIn style={styles.head}>
-          {post.category_name && (
+          <View style={styles.byline}>
             <Pressable
-              accessibilityRole="link"
-              accessibilityLabel={`Chuyên mục ${post.category_name}`}
-              disabled={!post.category_slug}
-              hitSlop={10}
-              onPress={() =>
-                navigation.push('CategoryPosts', {
-                  category: {
-                    id: post.category_id,
-                    name: post.category_name ?? '',
-                    slug: post.category_slug,
-                  },
-                })
+              accessibilityRole={authorId === null ? undefined : 'link'}
+              accessibilityLabel={
+                authorId === null ? undefined : `Xem hồ sơ ${author}`
               }
-              style={({ pressed }) => [
-                styles.kicker,
-                pressed && styles.pressed,
-              ]}
+              disabled={authorId === null}
+              onPress={() => {
+                if (authorId !== null) {
+                  navigation.push('AuthorProfile', { userId: authorId });
+                }
+              }}
+              hitSlop={6}
+              style={({ pressed }) => pressed && styles.pressed}
             >
-              <Text style={styles.category}>{post.category_name}</Text>
+              <Avatar name={author} uri={post.author_avatar} size={40} />
             </Pressable>
-          )}
+            <View style={shared.grow}>
+              <Pressable
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                disabled={authorId === null}
+                onPress={() => {
+                  if (authorId !== null) {
+                    navigation.push('AuthorProfile', { userId: authorId });
+                  }
+                }}
+                style={({ pressed }) => pressed && styles.pressed}
+              >
+                <Text style={styles.author} numberOfLines={1}>
+                  {author}
+                </Text>
+              </Pressable>
+              <View style={styles.meta}>
+                <Text style={text.caption}>{timeAgo(post.created_at)}</Text>
+                {post.category_name && (
+                  <Pressable
+                    accessibilityRole="link"
+                    accessibilityLabel={`Chuyên mục ${post.category_name}`}
+                    disabled={!post.category_slug}
+                    hitSlop={10}
+                    onPress={() =>
+                      navigation.push('CategoryPosts', {
+                        category: {
+                          id: post.category_id,
+                          name: post.category_name ?? '',
+                          slug: post.category_slug,
+                        },
+                      })
+                    }
+                    style={({ pressed }) => pressed && styles.pressed}
+                  >
+                    <Text style={styles.category} numberOfLines={1}>
+                      {post.category_name}
+                    </Text>
+                  </Pressable>
+                )}
+                <View style={styles.metaItem}>
+                  <Icon name="eye" size={13} color={ev.soft} />
+                  <Text style={text.caption}>
+                    {compactNumber(post.view_count)} lượt xem
+                  </Text>
+                </View>
+              </View>
+            </View>
+          </View>
 
           <Text
             accessibilityRole="header"
@@ -399,39 +438,6 @@ export function PostDetailScreen({
               )}
             </View>
           )}
-
-          <Pressable
-            accessibilityRole={authorId === null ? undefined : 'link'}
-            accessibilityLabel={
-              authorId === null ? undefined : `Xem hồ sơ ${author}`
-            }
-            disabled={authorId === null}
-            onPress={() => {
-              if (authorId !== null) {
-                navigation.push('AuthorProfile', { userId: authorId });
-              }
-            }}
-            style={({ pressed }) => [styles.byline, pressed && styles.pressed]}
-          >
-            <Avatar name={author} uri={post.author_avatar} size={36} />
-            <View style={shared.grow}>
-              <Text style={text.label} numberOfLines={1}>
-                {author}
-              </Text>
-              <View style={styles.meta}>
-                <Text style={text.caption}>{formatDate(post.created_at)}</Text>
-                <View style={styles.metaItem}>
-                  <Icon name="eye" size={13} color={ev.soft} />
-                  <Text style={text.caption}>
-                    {compactNumber(post.view_count)} lượt xem
-                  </Text>
-                </View>
-              </View>
-            </View>
-            {authorId !== null && (
-              <Icon name="chevron-right" size={18} color={ev.soft} />
-            )}
-          </Pressable>
         </FadeIn>
 
         {isImageUrl(post.thumbnail) && (
@@ -581,19 +587,19 @@ const styles = StyleSheet.create({
     gap: space.lg,
   },
   head: { gap: space.sm },
-  kicker: { alignSelf: 'flex-start' },
+  author: { fontSize: 15, lineHeight: 20, fontWeight: '600', color: ev.ink },
   category: {
-    fontSize: 15,
-    lineHeight: 20,
+    fontSize: 13,
+    lineHeight: 18,
     fontWeight: '600',
-    color: ev.accent,
+    color: ev.ink,
   },
   pressed: { opacity: 0.55 },
   title: {
-    fontSize: 28,
-    lineHeight: 34,
-    letterSpacing: 0.36,
-    fontWeight: '700',
+    fontSize: 26,
+    lineHeight: 32,
+    letterSpacing: -0.3,
+    fontWeight: '800',
     color: ev.ink,
   },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
@@ -602,7 +608,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     minHeight: 44,
-    marginTop: space.xxs,
   },
   meta: {
     flexDirection: 'row',

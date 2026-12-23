@@ -83,15 +83,18 @@ export function FilterChips<T extends string>({
 
 const styles = StyleSheet.create({
   row: { gap: space.xs, paddingVertical: space.xxs },
+  // Pills, like the Home category strip: filled ink when selected, outlined
+  // otherwise.
   chip: {
     minHeight: 34,
-    paddingHorizontal: space.sm,
-    borderRadius: 8,
+    paddingHorizontal: 14,
+    borderRadius: 17,
+    borderWidth: 1,
     justifyContent: 'center',
   },
-  on: { backgroundColor: ev.ink },
-  off: { backgroundColor: ev.neutralBg },
-  label: { fontSize: 15, lineHeight: 20, fontWeight: '500' },
+  on: { backgroundColor: ev.ink, borderColor: ev.ink },
+  off: { backgroundColor: ev.surface, borderColor: '#D1D1D6' },
+  label: { fontSize: 15, lineHeight: 20, fontWeight: '600' },
   onLabel: { color: '#FFFFFF' },
   offLabel: { color: ev.ink },
 });

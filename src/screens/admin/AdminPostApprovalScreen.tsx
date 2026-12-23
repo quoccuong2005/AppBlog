@@ -16,12 +16,9 @@ import { useAuth } from '../../auth/AuthContext';
 import { FeedFooter } from '../../components/feed/FeedFooter';
 import { isImageUrl, PostImage } from '../../components/feed/PostImage';
 import { ReasonSheet } from '../../components/feed/ReasonSheet';
-import {
-  SegmentedTabs,
-  type SegmentOption,
-} from '../../components/feed/SegmentedTabs';
 import { LoadingRows } from '../../components/LoadingRows';
 import {
+  Avatar,
   EmptyState,
   Icon,
   Notice,
@@ -38,12 +35,13 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParams } from '../../navigation/types';
 import type { EmbeddedModerationProps } from './moderationTypes';
 import { StatusBadge, type BadgeTone } from '../../design/Badge';
+import { FilterChips, type FilterOption } from '../../design/FilterChips';
 import { SearchBar } from '../../design/SearchBar';
 import { ev, radius, space, text } from '../../design/tokens';
-import { colors } from '../../theme';
-import { STATUS_LABEL, timeAgo } from '../../utils/postFormat';
+import { colors, spacing } from '../../theme';
+import { plainExcerpt, STATUS_LABEL, timeAgo } from '../../utils/postFormat';
 
-const STATUS_TABS: SegmentOption<PostStatus>[] = [
+const STATUS_TABS: FilterOption<PostStatus>[] = [
   { key: 'pending', label: 'Chờ duyệt' },
   { key: 'approved', label: 'Đã duyệt' },
   { key: 'rejected', label: 'Từ chối' },
@@ -163,10 +161,13 @@ export function AdminPostApprovalScreen({
               value={search}
               onChangeText={setSearch}
             />
-            <SegmentedTabs
+            <FilterChips
               options={STATUS_TABS}
               value={status}
               onChange={setStatus}
+              accessibilityLabel="Lọc theo trạng thái"
+              itemLabelPrefix="Lọc"
+              bleed={spacing.gutter}
             />
             {!list.loading && !list.error && (
               <Text style={text.caption}>
@@ -231,29 +232,41 @@ export function AdminPostApprovalScreen({
               ]}
             >
               <View style={styles.topRow}>
+                <Avatar
+                  name={item.author_name ?? 'Ẩn danh'}
+                  uri={item.author_avatar}
+                  size={36}
+                />
                 <View style={styles.info}>
-                  <View style={styles.metaRow}>
-                    {item.status && meta && (
+                  <Text style={styles.byline} numberOfLines={1}>
+                    <Text style={styles.author}>
+                      {item.author_name ?? 'Ẩn danh'}
+                    </Text>
+                    {` › ${item.category_name ?? 'Chưa phân loại'} · ${timeAgo(
+                      item.created_at,
+                    )}`}
+                  </Text>
+                  <Text style={styles.title} numberOfLines={3}>
+                    {item.title}
+                  </Text>
+                  {!!plainExcerpt(item.excerpt) && (
+                    <Text style={styles.excerpt} numberOfLines={2}>
+                      {plainExcerpt(item.excerpt)}
+                    </Text>
+                  )}
+                  {item.status && meta && item.status !== 'pending' && (
+                    <View style={styles.metaRow}>
                       <StatusBadge
                         label={STATUS_LABEL[item.status]}
                         tone={meta.tone}
                         icon={meta.icon}
                       />
-                    )}
-                    <Text style={styles.time}>{timeAgo(item.created_at)}</Text>
-                  </View>
-                  <Text style={styles.title} numberOfLines={3}>
-                    {item.title}
-                  </Text>
-                  <Text style={text.caption} numberOfLines={1}>
-                    {`${item.author_name ?? 'Ẩn danh'} trong ${
-                      item.category_name ?? 'Chưa phân loại'
-                    }`}
-                  </Text>
+                    </View>
+                  )}
+                  {isImageUrl(item.thumbnail) && (
+                    <PostImage uri={item.thumbnail} style={styles.thumb} />
+                  )}
                 </View>
-                {isImageUrl(item.thumbnail) && (
-                  <PostImage uri={item.thumbnail} style={styles.thumb} />
-                )}
               </View>
 
               {item.status === 'rejected' && item.reject_reason && (
@@ -340,12 +353,24 @@ export function AdminPostApprovalScreen({
 
 type Tone = 'success' | 'danger' | 'warning' | 'accent' | 'neutral';
 
-const TONES: Record<Tone, { color: string; background: string }> = {
-  success: { color: colors.success, background: colors.successBg },
-  danger: { color: colors.danger, background: colors.dangerBg },
-  warning: { color: colors.amber, background: colors.amberBg },
-  accent: { color: colors.accentDark, background: colors.lavender },
-  neutral: { color: colors.muted, background: ev.neutralBg },
+// The one decisive action (approve) is filled ink; the others are outlined.
+const TONES: Record<
+  Tone,
+  { color: string; background: string; border: string }
+> = {
+  success: {
+    color: colors.surface,
+    background: colors.ink,
+    border: colors.ink,
+  },
+  danger: { color: colors.ink, background: colors.surface, border: '#D1D1D6' },
+  warning: { color: colors.ink, background: colors.surface, border: '#D1D1D6' },
+  accent: { color: colors.ink, background: colors.surface, border: '#D1D1D6' },
+  neutral: {
+    color: colors.danger,
+    background: colors.surface,
+    border: '#D1D1D6',
+  },
 };
 
 function Action({
@@ -363,7 +388,7 @@ function Action({
   disabled: boolean;
   onPress: () => void;
 }) {
-  const { color, background } = TONES[tone];
+  const { color, background, border } = TONES[tone];
   return (
     <Pressable
       accessibilityRole="button"
@@ -374,7 +399,7 @@ function Action({
       style={({ pressed }) => [
         styles.action,
         compact ? styles.compact : shared.grow,
-        { backgroundColor: background },
+        { backgroundColor: background, borderColor: border },
         (pressed || disabled) && styles.dim,
       ]}
     >
@@ -395,12 +420,19 @@ const styles = StyleSheet.create({
     borderBottomColor: '#D1D1D6',
   },
   cardPressed: { opacity: 0.6 },
-  topRow: { flexDirection: 'row', gap: space.sm },
-  thumb: { width: 72, height: 72, borderRadius: radius.md },
-  info: { flex: 1, gap: 6 },
+  topRow: { flexDirection: 'row', gap: 12 },
+  thumb: {
+    width: '100%',
+    aspectRatio: 16 / 9,
+    borderRadius: radius.md,
+    marginTop: 4,
+  },
+  info: { flex: 1, minWidth: 0, gap: 4 },
+  byline: { fontSize: 15, lineHeight: 20, color: ev.muted },
+  author: { fontWeight: '600', color: ev.ink },
+  excerpt: { fontSize: 15, lineHeight: 20, color: '#3A3A3C' },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  time: { ...StyleSheet.flatten(text.caption), color: ev.soft },
-  title: { ...StyleSheet.flatten(text.title) },
+  title: { ...StyleSheet.flatten(text.title), fontWeight: '700' },
   reasonBox: {
     flexDirection: 'row',
     gap: space.xs,
@@ -409,15 +441,16 @@ const styles = StyleSheet.create({
     backgroundColor: ev.dangerBg,
   },
   reason: { flex: 1, color: ev.danger, fontSize: 14, lineHeight: 20 },
-  actions: { flexDirection: 'row', gap: space.xs },
+  actions: { flexDirection: 'row', gap: space.xs, marginLeft: 48 },
   action: {
     minHeight: 40,
     borderRadius: 10,
+    borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
   },
-  compact: { width: 48 },
+  compact: { width: 44 },
   dim: { opacity: 0.6 },
 });

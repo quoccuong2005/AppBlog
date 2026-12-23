@@ -55,7 +55,7 @@ export function SearchScreen({ navigation }: FeedRootProps<'Search'>) {
       <FlatList
         data={enabled ? list.items : []}
         style={shared.contentWidth}
-        contentContainerStyle={shared.list}
+        contentContainerStyle={shared.feedList}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         keyExtractor={post => String(post.id)}

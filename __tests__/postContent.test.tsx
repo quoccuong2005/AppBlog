@@ -366,3 +366,18 @@ describe('PostForm: Soạn / Xem trước', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 });
+
+describe('plainExcerpt', () => {
+  const { plainExcerpt } = require('../src/utils/postFormat');
+  test('drops Markdown, HTML, code and math from list previews', () => {
+    expect(
+      plainExcerpt(
+        '# Tiêu đề\n\nĐoạn **đậm** và *nghiêng* với [liên kết](https://a.b).\n\n```js\nconst a = 1;\n```\n\n$$x^2$$\n\n- mục <b>một</b>',
+      ),
+    ).toBe('Tiêu đề Đoạn đậm và nghiêng với liên kết. mục một');
+  });
+  test('handles empty values and truncates long text', () => {
+    expect(plainExcerpt(null)).toBe('');
+    expect(plainExcerpt('a'.repeat(300), 10)).toBe(`${'a'.repeat(10)}…`);
+  });
+});

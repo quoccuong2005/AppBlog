@@ -12,15 +12,16 @@ export const colors = {
   muted: '#6C6C70',
   soft: '#6E6E73',
   line: '#E5E5EA',
-  /** Brand violet: tint for interactive elements and selection only. */
-  accent: '#5B3BD6',
-  accentDark: '#4326B0',
-  lavender: '#F0EFF5',
+  /** Monochrome: interactive elements and selection use ink, not a brand hue. */
+  accent: '#1C1C1E',
+  accentDark: '#000000',
+  /** Neutral fill for secondary buttons, skeletons and avatars. */
+  lavender: '#F2F2F7',
   violetWash: '#F7F7F9',
   roseWash: '#F7F7F9',
   /** Kept for compatibility; direction A has no dark hero surfaces. */
   hero: '#1C1C1E',
-  lilac: '#D9CCFB',
+  lilac: '#C7C7CC',
   danger: '#C8102E',
   dangerBg: '#FDECEE',
   success: '#1F7A45',

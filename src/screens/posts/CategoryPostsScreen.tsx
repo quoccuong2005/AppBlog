@@ -55,7 +55,7 @@ export function CategoryPostsScreen({
       <FlatList
         data={list.items}
         style={shared.contentWidth}
-        contentContainerStyle={shared.list}
+        contentContainerStyle={shared.feedList}
         keyExtractor={post => String(post.id)}
         renderItem={({ item }) => <PostCard post={item} onPress={openPost} />}
         ListHeaderComponent={

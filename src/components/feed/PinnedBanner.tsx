@@ -1,5 +1,5 @@
 // [TV2] Banner bài viết được ghim (is_pinned).
-// Direction A: pinned posts are quiet full-width rows on a faint violet wash,
+// Direction A: pinned posts are quiet full-width rows on a faint grey wash,
 // each labelled "Đã ghim", above the regular list.
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';

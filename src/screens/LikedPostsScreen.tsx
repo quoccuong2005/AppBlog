@@ -46,7 +46,7 @@ export function LikedPostsScreen() {
         data={list.items}
         keyExtractor={item => String(item.id)}
         style={shared.contentWidth}
-        contentContainerStyle={shared.list}
+        contentContainerStyle={shared.feedList}
         refreshing={list.mode === 'refreshing'}
         onRefresh={list.reload}
         onEndReached={list.loadMore}
