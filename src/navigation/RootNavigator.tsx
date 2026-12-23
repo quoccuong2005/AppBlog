@@ -1,9 +1,10 @@
 import React, { useMemo, type ComponentType } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
 import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useAuth } from '../auth/AuthContext';
+import { LogoMark } from '../components/LogoMark';
 import { useUnreadNotifications } from '../hooks/useUnreadNotifications';
 import {
   Brand,
@@ -195,14 +196,17 @@ export function RootNavigator() {
     return (
       <Screen bottom>
         <View style={styles.session}>
-          <Brand />
           {state.status === 'loading' ? (
-            <ActivityIndicator
+            <View
+              accessible
+              accessibilityRole="progressbar"
               accessibilityLabel="Đang kiểm tra phiên đăng nhập"
-              color={colors.accent}
-            />
+            >
+              <LogoMark size={88} blink />
+            </View>
           ) : (
             <>
+              <Brand />
               <EmptyState
                 title="Không thể kiểm tra phiên đăng nhập"
                 icon="wifi-off"

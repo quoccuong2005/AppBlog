@@ -271,3 +271,22 @@ Làm theo mockup đã duyệt trên canvas, dựa trên bản đơn sắc. Chỉ
 **Chưa kiểm trên Simulator, không tuyên bố PASS:**
 - Lý do: người dùng đang soạn nháp trên máy, và không có phiên admin.
 - Các màn: Đăng nhập, Đăng ký, OTP, Quên/Đặt lại mật khẩu, Sửa bài, Bài của tôi, Đã thích, Chuyên mục, Bài theo chuyên mục, Tìm kiếm, Hồ sơ tác giả, Sửa hồ sơ, Đổi mật khẩu, toàn bộ màn Admin.
+
+### 10c. Chi tiết bài viết sát mockup
+
+- **Thanh trên cùng:** nút Quay lại; ở giữa "Bài viết" kèm số lượt xem; bên phải nút ⋯.
+  - Người đọc: ⋯ mở menu iOS có "Báo cáo bài viết". Màn báo cáo chỉ mở sau khi menu đã đóng.
+  - Admin: ⋯ mở menu quản trị; cuối menu có thêm "Báo cáo bài viết".
+- **Đầu bài:** ảnh đại diện 40, tên tác giả, dòng "thời gian · chuyên mục" màu xám. Chuyên mục vẫn bấm được để mở danh sách bài.
+- **Thích / Bình luận:** nằm ngay dưới nội dung, chỉ hiện số. Bỏ thanh cố định ở đáy.
+- **Ô bình luận ghim ở đáy:** dạng viên thuốc "Viết bình luận…".
+  - Bấm "Trả lời" thì ô đổi thành "Trả lời X…" và tự focus.
+  - Khách thấy "Đăng nhập để bình luận"; bài bị khóa bình luận thì thấy dòng thông báo khóa.
+  - Ô tự nâng lên trên bàn phím.
+  - Danh sách và ô nhập dùng chung một trạng thái (hook mới `useCommentThread`). `CommentSection` giữ nguyên cách dùng cũ.
+- **Trả lời bình luận:** chỉ thụt lề một bậc như Threads; trả lời sâu hơn bắt đầu bằng "@tên". Ảnh đại diện 32 cho bình luận gốc, 24 cho trả lời.
+
+**Kiểm thử:**
+- Jest **231/231 PASS**. Test mới cho ô ghim đáy: chỉ có một ô nhập; Trả lời đổi chữ gợi ý; gửi đúng `parentId`; khách thấy nút đăng nhập.
+- Simulator, chế độ khách, chỉ đọc: đã xem thanh trên, đầu bài, hàng Thích/Bình luận, danh sách bình luận và ô ghim đáy.
+- Chưa thử khi đã đăng nhập: gõ bình luận, bàn phím, menu ⋯.

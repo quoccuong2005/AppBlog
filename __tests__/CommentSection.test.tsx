@@ -178,3 +178,43 @@ test('reply opens one composer under the target; cancel brings the top composer 
  expect(screen.root.findByType(TextInput).props.placeholder).toBe('Viết bình luận…');
  await ReactTestRenderer.act(async () => screen.unmount());
 });
+
+// Post detail: the list and the composer pinned under the screen share one thread.
+jest.mock('react-native-safe-area-context', () => ({useSafeAreaInsets: () => ({top: 0, bottom: 34, left: 0, right: 0})}));
+test('docked: the list has no composer; replies retarget the pinned one and send', async () => {
+ const {useCommentThread, CommentThreadView, CommentDock} = require('../src/components/comments/CommentSection');
+ function Docked() {
+  const thread = useCommentThread({postId: 9, commentLocked: false});
+  return <><CommentThreadView thread={thread} docked /><CommentDock thread={thread} /></>;
+ }
+ let screen!: ReactTestRenderer.ReactTestRenderer;
+ await ReactTestRenderer.act(async () => {screen=ReactTestRenderer.create(<Docked/>);});
+ expect(screen.root.findAllByType(TextInput)).toHaveLength(1);
+ expect(screen.root.findByType(TextInput).props.placeholder).toBe('Viết bình luận…');
+ await ReactTestRenderer.act(async () => {screen.root.findAllByType(TextButton).filter(item=>item.props.label==='Trả lời')[1].props.onPress();});
+ expect(screen.root.findAllByType(TextInput)).toHaveLength(1);
+ expect(screen.root.findByType(TextInput).props.placeholder).toBe('Trả lời Reply…');
+ await ReactTestRenderer.act(async () => {screen.root.findByType(TextInput).props.onChangeText('Draft');});
+ await ReactTestRenderer.act(async () => {send(screen).props.onPress();});
+ expect(comments.create).toHaveBeenCalledWith('Draft', 2);
+ expect(screen.root.findByType(TextInput).props.placeholder).toBe('Viết bình luận…');
+ await ReactTestRenderer.act(async () => screen.unmount());
+});
+
+test('docked: guests get a sign-in pill instead of an input', async () => {
+ jest.mocked(useAuth).mockReturnValue({state:{status:'signedOut',user:null}} as unknown as ReturnType<typeof useAuth>);
+ const {useCommentThread, CommentThreadView, CommentDock} = require('../src/components/comments/CommentSection');
+ const onSignIn = jest.fn();
+ function Docked() {
+  const thread = useCommentThread({postId: 9, commentLocked: false});
+  return <><CommentThreadView thread={thread} docked onSignIn={onSignIn} /><CommentDock thread={thread} onSignIn={onSignIn} /></>;
+ }
+ let screen!: ReactTestRenderer.ReactTestRenderer;
+ await ReactTestRenderer.act(async () => {screen=ReactTestRenderer.create(<Docked/>);});
+ expect(screen.root.findAllByType(TextInput)).toHaveLength(0);
+ const pills = screen.root.findAll(item=>item.props.accessibilityLabel==='Đăng nhập để bình luận'&&typeof item.props.onPress==='function');
+ expect(pills).toHaveLength(1);
+ await ReactTestRenderer.act(async () => {pills[0].props.onPress();});
+ expect(onSignIn).toHaveBeenCalledTimes(1);
+ await ReactTestRenderer.act(async () => screen.unmount());
+});

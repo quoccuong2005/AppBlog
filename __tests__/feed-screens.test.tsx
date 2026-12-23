@@ -3,9 +3,9 @@ import React from 'react';
 import { Text } from 'react-native';
 import * as Keychain from 'react-native-keychain';
 import ReactTestRenderer from 'react-test-renderer';
-import Video from 'react-native-video';
 import type { AxiosRequestConfig } from 'axios';
 import App from '../App';
+import { StartupIntro } from '../src/components/StartupIntro';
 import { apiClient, endSession, publicClient } from '../src/api/client';
 
 type Renderer = ReactTestRenderer.ReactTestRenderer;
@@ -72,7 +72,7 @@ async function signInAs(role: 'user' | 'admin', route: Route) {
     mounted = app;
   });
   await ReactTestRenderer.act(async () =>
-    app.root.findByType(Video).props.onEnd(),
+    app.root.findByType(StartupIntro).props.onFinish(),
   );
   return app;
 }
@@ -81,6 +81,15 @@ const texts = (app: Renderer) =>
   app.root
     .findAllByType(Text)
     .map(node => [node.props.children].flat().join(''));
+
+/** The post detail like button announces its count in the hint. */
+const likeHint = (app: Renderer) =>
+  app.root.findAll(
+    node =>
+      typeof node.props.onPress === 'function' &&
+      (node.props.accessibilityLabel === 'Thích' ||
+        node.props.accessibilityLabel === 'Bỏ thích'),
+  )[0]?.props.accessibilityHint;
 
 async function pressLabel(app: Renderer, label: string | RegExp) {
   const target = app.root.findAll(
@@ -156,19 +165,19 @@ test('like: tăng ngay trên giao diện, hoàn tác khi server lỗi', async ()
 
   expect(texts(app)).toContain('Bài 5');
   await pressLabel(app, 'Bài 5');
-  expect(texts(app)).toContain('2 Thích');
+  expect(likeHint(app)).toBe('2 lượt thích');
   // GET /posts/:slug không trả comment_count -> không được hiện "0 bình luận".
   expect(texts(app)).toContain('Bình luận');
   expect(texts(app)).not.toContain('0 bình luận');
 
   await pressLabel(app, 'Thích');
   expect(calls).toContain('POST /posts/5/like');
-  expect(texts(app)).toContain('3 Thích');
+  expect(likeHint(app)).toBe('3 lượt thích');
 
   fail = true;
   const alert = jest.spyOn(require('react-native').Alert, 'alert');
   await pressLabel(app, 'Bỏ thích');
-  expect(texts(app)).toContain('3 Thích'); // hoàn tác về trạng thái trước
+  expect(likeHint(app)).toBe('3 lượt thích'); // hoàn tác về trạng thái trước
   expect(alert).toHaveBeenCalledWith('Không thể thích bài viết', 'Lỗi máy chủ');
 });
 
@@ -256,11 +265,11 @@ test('guests read posts without a token and sign in only to like', async () => {
       mounted = app;
     });
     await ReactTestRenderer.act(async () =>
-      app.root.findByType(Video).props.onEnd(),
+      app.root.findByType(StartupIntro).props.onFinish(),
     );
 
     await pressLabel(app, 'Bài 5');
-    expect(texts(app)).toContain('2 Thích');
+    expect(likeHint(app)).toBe('2 lượt thích');
     expect(requests).toContain('GET /posts/bai-5');
     expect(requests.some(request => request.endsWith('+auth'))).toBe(false);
 
@@ -270,7 +279,7 @@ test('guests read posts without a token and sign in only to like', async () => {
 
     // Closing the sheet returns to the post, still unliked.
     await pressLabel(app, 'Đóng');
-    expect(texts(app)).toContain('2 Thích');
+    expect(likeHint(app)).toBe('2 lượt thích');
     expect(texts(app)).not.toContain('Đăng nhập để thích bài viết.');
   } finally {
     publicClient.defaults.adapter = originalPublicAdapter;
@@ -283,8 +292,20 @@ test('categories without an approved post stay hidden from the Home chips', asyn
       ? {
           data: {
             categories: [
-              { id: 1, name: 'Lập trình', slug: 'lap-trinh', description: null, post_count: 2 },
-              { id: 2, name: 'Danh mục rác', slug: 'danh-muc-rac', description: null, post_count: 0 },
+              {
+                id: 1,
+                name: 'Lập trình',
+                slug: 'lap-trinh',
+                description: null,
+                post_count: 2,
+              },
+              {
+                id: 2,
+                name: 'Danh mục rác',
+                slug: 'danh-muc-rac',
+                description: null,
+                post_count: 0,
+              },
             ],
           },
         }
@@ -330,9 +351,8 @@ test('like from the feed row: optimistic, one request, rolled back on error', as
   expect(alert).toHaveBeenCalledWith('Không thể thích bài viết', 'Lỗi máy chủ');
   // Rolled back to the liked state the server confirmed.
   expect(
-    app.root.findAll(
-      node => node.props.accessibilityLabel === 'Thích, 3 lượt',
-    ).length,
+    app.root.findAll(node => node.props.accessibilityLabel === 'Thích, 3 lượt')
+      .length,
   ).toBeGreaterThan(0);
 });
 
@@ -356,7 +376,7 @@ test('guests liking from the feed get the sign-in sheet and no request', async (
       mounted = app;
     });
     await ReactTestRenderer.act(async () =>
-      app.root.findByType(Video).props.onEnd(),
+      app.root.findByType(StartupIntro).props.onFinish(),
     );
     await pressLabel(app, 'Thích, 2 lượt');
     expect(texts(app)).toContain('Đăng nhập để thích bài viết.');

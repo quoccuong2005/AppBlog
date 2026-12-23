@@ -25,6 +25,7 @@ import { feedApi } from '../../api/feed.api';
 import { errorMessage } from '../../api/client';
 import { useRequireSignIn } from '../../auth/useRequireSignIn';
 import { Avatar, Icon, IconButton } from '../ui';
+import { LogoMark } from '../LogoMark';
 import { isImageUrl, PostImage } from '../feed/PostImage';
 import { useLargeText } from '../../design/useLargeText';
 import { useReducedMotion } from '../../design/useReducedMotion';
@@ -55,13 +56,16 @@ export function HomeHeader({
           <IconButton label="Quay lại" name="chevron-left" onPress={onBack} />
         </View>
       )}
-      <Text
-        accessibilityRole="header"
-        style={[styles.brand, styles.grow]}
-        maxFontSizeMultiplier={HEADING_FONT_SCALE}
-      >
-        AppBlog
-      </Text>
+      <View style={[styles.brandRow, styles.grow]}>
+        <LogoMark size={28} />
+        <Text
+          accessibilityRole="header"
+          style={styles.brand}
+          maxFontSizeMultiplier={HEADING_FONT_SCALE}
+        >
+          AppBlog
+        </Text>
+      </View>
       <IconButton label="Tìm kiếm" name="search" onPress={onSearch} />
     </View>
   );
@@ -468,6 +472,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
   },
   toolbarBack: { marginLeft: -12 },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   brand: {
     fontSize: 22,
     lineHeight: 28,

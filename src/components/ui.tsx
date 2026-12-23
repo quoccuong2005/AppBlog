@@ -19,6 +19,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '../design/Icon';
 import { AnimatedNotice, type NoticeTone } from '../design/Feedback';
 import { FadeIn, PressableScale } from '../design/Motion';
+import { LogoMark } from './LogoMark';
 import {
   COMPACT_FONT_SCALE,
   HEADING_FONT_SCALE,
@@ -173,18 +174,14 @@ export function Brand({ inverse = false }: { inverse?: boolean }) {
       style={styles.brand}
       accessible
       accessibilityRole="image"
-      accessibilityLabel="Blog"
+      accessibilityLabel="AppBlog"
     >
-      <Image
-        accessible={false}
-        source={require('../assets/devlog-icon.png')}
-        style={styles.brandMark}
-      />
+      <LogoMark size={34} />
       <Text
         maxFontSizeMultiplier={HEADING_FONT_SCALE}
         style={[styles.wordmark, inverse && styles.wordmarkInverse]}
       >
-        Blog
+        AppBlog
       </Text>
     </View>
   );
@@ -611,17 +608,11 @@ const styles = StyleSheet.create({
     gap: 10,
     alignSelf: 'flex-start',
   },
-  brandMark: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    backgroundColor: colors.accent,
-  },
   wordmark: {
     fontSize: 24,
     lineHeight: 30,
-    fontWeight: '700',
-    letterSpacing: 0.2,
+    fontWeight: '800',
+    letterSpacing: -0.5,
     color: colors.ink,
   },
   wordmarkInverse: { color: colors.surface },

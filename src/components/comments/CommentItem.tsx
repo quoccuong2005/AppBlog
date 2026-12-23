@@ -9,14 +9,14 @@ import { ActionSheet, type SheetAction } from '../feed/ActionSheet';
 import { Avatar, Icon, TextButton } from '../ui';
 
 /**
- * Backend d20f099 allows replies at any depth. Indentation stops after this many
- * levels so deep threads keep a readable width on iPhone; deeper replies stay
- * in the thread and start with an @mention of the replied-to author.
+ * Backend d20f099 allows replies at any depth. Like Threads, replies indent
+ * one level only; deeper replies stay in that column and start with an
+ * @mention of the replied-to author.
  */
-export const MAX_INDENT_DEPTH = 2;
+export const MAX_INDENT_DEPTH = 1;
 
-const ROOT_AVATAR = 34;
-const REPLY_AVATAR = 26;
+const ROOT_AVATAR = 32;
+const REPLY_AVATAR = 24;
 const AVATAR_GAP = 10;
 
 export function CommentItem({
