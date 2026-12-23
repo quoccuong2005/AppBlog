@@ -30,8 +30,13 @@ import { FadeIn } from '../../design/Motion';
 import { ListSkeleton } from '../../design/Skeleton';
 import { useFeedList } from '../../hooks/useFeedList';
 import { useReloadOnFeedChange } from '../../hooks/useFeedSync';
+import {
+  useHideTabBarOnScroll,
+  useTabBarInset,
+} from '../../navigation/tabBarVisibility';
+import { space } from '../../design/tokens';
 import type { RootStackParams } from '../../navigation/types';
-import { colors } from '../../theme';
+import { colors, spacing } from '../../theme';
 
 /**
  * The public feed. A user's Trang chủ tab; for an admin it is the stack
@@ -97,12 +102,36 @@ export function HomeFeedScreen() {
     [navigation],
   );
 
+  // Scrolling down to read slides the tab bar away (Threads-style); the list
+  // runs under it, so its end is padded by the bar's height.
+  const onScroll = useHideTabBarOnScroll();
+  const tabBarInset = useTabBarInset();
+  const listContent = useMemo(
+    () => [shared.feedList, { paddingBottom: space.xxl + tabBarInset }],
+    [tabBarInset],
+  );
+
   return (
-    <Screen>
+    <Screen underTabBar>
+      {/* Header and category chips stay put while the list scrolls under them. */}
+      <View style={[shared.contentWidth, styles.header]}>
+        <HomeHeader
+          onSearch={() => navigation.navigate('Search')}
+          onBack={back ? navigation.goBack : undefined}
+        />
+        <HomeCategoryChips
+          categories={categories}
+          selectedId={selected.id}
+          onSelect={setSelected}
+          trailing={<HomeSortChip sort={sort} onSort={setSort} />}
+        />
+      </View>
       <FlatList
         data={data}
         style={shared.contentWidth}
-        contentContainerStyle={shared.feedList}
+        contentContainerStyle={listContent}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         keyExtractor={post => String(post.id)}
         renderItem={({ item, index }) => (
           <FadeIn index={index}>
@@ -114,21 +143,11 @@ export function HomeFeedScreen() {
           </FadeIn>
         )}
         ListHeaderComponent={
-          <View style={styles.header}>
-            <HomeHeader
-              onSearch={() => navigation.navigate('Search')}
-              onBack={back ? navigation.goBack : undefined}
-            />
-            <HomeCategoryChips
-              categories={categories}
-              selectedId={selected.id}
-              onSelect={setSelected}
-              trailing={<HomeSortChip sort={sort} onSort={setSort} />}
-            />
-            {list.error && list.items.length > 0 && (
+          list.error && list.items.length > 0 ? (
+            <View style={styles.notice}>
               <Notice message={list.error} />
-            )}
-          </View>
+            </View>
+          ) : undefined
         }
         ListEmptyComponent={
           list.loading ? (
@@ -175,5 +194,10 @@ export function HomeFeedScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: { gap: 4 },
+  header: {
+    gap: 4,
+    paddingHorizontal: spacing.gutter,
+    backgroundColor: colors.background,
+  },
+  notice: { paddingTop: 12 },
 });

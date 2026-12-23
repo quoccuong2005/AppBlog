@@ -7,6 +7,13 @@ jest.mock('react-native-keychain', () => ({
   resetGenericPassword: jest.fn(async () => true),
 }));
 
+// Existing tests open the app as a returning user; the first-run welcome has
+// its own tests that override this.
+jest.mock('./src/storage/firstRun', () => ({
+  hasSeenWelcome: jest.fn(async () => true),
+  markWelcomeSeen: jest.fn(async () => {}),
+}));
+
 jest.mock('react-native-safe-area-context', () => {
   return require('react-native-safe-area-context/jest/mock').default;
 });

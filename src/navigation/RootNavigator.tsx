@@ -1,7 +1,16 @@
-import React, { useMemo, type ComponentType } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ComponentType,
+} from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import {
+  createBottomTabNavigator,
+  type BottomTabBarProps,
+} from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useAuth } from '../auth/AuthContext';
 import { LogoMark } from '../components/LogoMark';
@@ -21,6 +30,8 @@ import {
 import { useReducedMotion } from '../design/useReducedMotion';
 import { tabScreenOptions } from './tabOptions';
 import { ComposeTabIcon } from './TabIcon';
+import { HideableTabBar } from './HideableTabBar';
+import { TabBarVisibilityProvider } from './tabBarVisibility';
 import {
   ForgotPasswordScreen,
   LoginScreen,
@@ -39,6 +50,8 @@ import {
   EditProfileScreen,
   UserProfileScreen,
 } from '../screens/profile/ProfileScreens';
+import { WelcomeScreen } from '../screens/WelcomeScreen';
+import { hasSeenWelcome, markWelcomeSeen } from '../storage/firstRun';
 import { colors } from '../theme';
 import { AdminNavigator } from './AdminNavigator';
 // [TV2]
@@ -80,6 +93,11 @@ const tabIcons: Record<keyof MainTabParams, IconName> = {
   Notifications: 'bell',
   Profile: 'user',
 };
+
+/** Floating reader tab bar that the Home feed can slide away. */
+const renderTabBar = (props: BottomTabBarProps) => (
+  <HideableTabBar {...props} />
+);
 
 /** The compose tab shows only its tile; VoiceOver still reads "Viết bài". */
 const hiddenLabel = () => null;
@@ -141,62 +159,99 @@ function MainTabs() {
   );
 
   return (
-    <Tab.Navigator screenOptions={screenOptions}>
-      <Tab.Screen
-        name="Home"
-        component={HomeFeedScreen}
-        options={{ title: 'Trang chủ' }}
-      />
-      <Tab.Screen
-        name="Categories"
-        component={BrowseCategoriesScreen}
-        options={{ title: 'Chuyên mục' }}
-      />
-      <Tab.Screen
-        name="Create"
-        component={CreateTab}
-        options={{
-          title: 'Viết bài',
-          tabBarLabel: hiddenLabel,
-          tabBarAccessibilityLabel: 'Viết bài',
-          tabBarIcon: ({ focused }) => <ComposeTabIcon focused={focused} />,
-        }}
-      />
-      <Tab.Screen
-        name="Notifications"
-        options={{
-          title: 'Thông báo',
-          tabBarBadge: badge,
-          tabBarBadgeStyle: styles.notificationBadge,
-          tabBarAccessibilityLabel: unread
-            ? `Thông báo, ${unread} chưa đọc`
-            : undefined,
-        }}
-      >
-        {() =>
-          signedIn ? (
-            <NotificationsScreen unread={unread} onRead={refreshAfterRead} />
-          ) : (
-            <SignInPrompt {...NOTIFICATIONS_PROMPT} />
-          )
-        }
-      </Tab.Screen>
-      <Tab.Screen
-        name="Profile"
-        component={ProfileTab}
-        options={{ title: 'Cá nhân' }}
-      />
-    </Tab.Navigator>
+    <TabBarVisibilityProvider>
+      <Tab.Navigator screenOptions={screenOptions} tabBar={renderTabBar}>
+        <Tab.Screen
+          name="Home"
+          component={HomeFeedScreen}
+          options={{ title: 'Trang chủ' }}
+        />
+        <Tab.Screen
+          name="Categories"
+          component={BrowseCategoriesScreen}
+          options={{ title: 'Chuyên mục' }}
+        />
+        <Tab.Screen
+          name="Create"
+          component={CreateTab}
+          options={{
+            title: 'Viết bài',
+            tabBarLabel: hiddenLabel,
+            tabBarAccessibilityLabel: 'Viết bài',
+            tabBarIcon: ({ focused }) => <ComposeTabIcon focused={focused} />,
+          }}
+        />
+        <Tab.Screen
+          name="Notifications"
+          options={{
+            title: 'Thông báo',
+            tabBarBadge: badge,
+            tabBarBadgeStyle: styles.notificationBadge,
+            tabBarAccessibilityLabel: unread
+              ? `Thông báo, ${unread} chưa đọc`
+              : undefined,
+          }}
+        >
+          {() =>
+            signedIn ? (
+              <NotificationsScreen unread={unread} onRead={refreshAfterRead} />
+            ) : (
+              <SignInPrompt {...NOTIFICATIONS_PROMPT} />
+            )
+          }
+        </Tab.Screen>
+        <Tab.Screen
+          name="Profile"
+          component={ProfileTab}
+          options={{ title: 'Cá nhân' }}
+        />
+      </Tab.Navigator>
+    </TabBarVisibilityProvider>
   );
+}
+
+/**
+ * Whether this device has seen the first-run welcome. `null` while the flag is
+ * being read. Signing in also counts as seen, so a later sign-out opens the
+ * app directly instead of the intro.
+ */
+function useWelcomeSeen(signedIn: boolean) {
+  const [seen, setSeen] = useState<boolean | null>(null);
+  useEffect(() => {
+    let alive = true;
+    hasSeenWelcome().then(value => {
+      if (alive) {
+        setSeen(value);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (signedIn && seen === false) {
+      markWelcomeSeen();
+      setSeen(true);
+    }
+  }, [signedIn, seen]);
+  const finish = useCallback(() => {
+    markWelcomeSeen();
+    setSeen(true);
+  }, []);
+  return { seen, finish };
 }
 
 export function RootNavigator() {
   const { state, retry, signOut } = useAuth();
-  if (state.status === 'loading' || state.status === 'offline') {
+  const welcome = useWelcomeSeen(state.status === 'signedIn');
+  const checking =
+    state.status === 'loading' ||
+    (welcome.seen === null && state.status !== 'offline');
+  if (checking || state.status === 'offline') {
     return (
       <Screen bottom>
         <View style={styles.session}>
-          {state.status === 'loading' ? (
+          {state.status !== 'offline' ? (
             <View
               accessible
               accessibilityRole="progressbar"
@@ -254,6 +309,12 @@ export function RootNavigator() {
           // Screens that change account data exist only when signed in; a
           // guest gets the sign-in sheet instead, which closes after sign-in.
           <>
+            {state.status === 'signedOut' && welcome.seen === false ? (
+              // First launch only: intro steps, then the start screen.
+              <Root.Screen name="Welcome">
+                {() => <WelcomeScreen onDone={welcome.finish} />}
+              </Root.Screen>
+            ) : null}
             <Root.Screen name="Main" component={MainTabs} />
             {/* [TV2] */}
             <Root.Screen name="PostDetail" component={PostDetailScreen} />
